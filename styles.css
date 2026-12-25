@@ -161,6 +161,7 @@ input:disabled, select:disabled { background: #f3f5f9; color: #64708a; }
 .fields { min-width: 0; }
 .fields .grid { gap: 10px 12px; }
 .sig-block { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.sig-tools { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .sig-wrap {
   margin-top: 8px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff;
   overflow: hidden; max-width: 560px;
@@ -225,6 +226,43 @@ input:disabled, select:disabled { background: #f3f5f9; color: #64708a; }
 }
 .toast.err { background: #991b1b; }
 .toast.ok { background: #166534; }
+
+/* ---------------------------------------------------------------- fullscreen signature */
+
+body.sig-open { overflow: hidden; overscroll-behavior: none; }
+.sig-modal {
+  position: fixed; inset: 0; z-index: 980;
+  display: flex; flex-direction: column;
+  height: 100vh; height: 100dvh;
+  background: #0f172a;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+  overscroll-behavior: none;
+}
+.sig-top {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap;
+  padding: 8px 12px; background: rgba(8, 15, 30, .78); color: #fff;
+}
+.sig-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.sig-title b { font-size: 15px; }
+.sig-title .modal-sub { color: #cbd5e1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 42vw; }
+.sig-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.sig-btns .btn { touch-action: manipulation; }
+.sig-stage {
+  flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center;
+  padding: 10px; overflow: hidden;
+}
+.sig-box { background: #fff; border-radius: 10px; line-height: 0; box-shadow: 0 12px 44px rgba(0, 0, 0, .45); overflow: hidden; flex: none; }
+.sig-box canvas { display: block; background: #fff; touch-action: none; cursor: crosshair; -webkit-user-select: none; user-select: none; }
+.sig-hint {
+  flex: none; margin: 0; padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: rgba(8, 15, 30, .78); color: #cbd5e1; font-size: 12.5px; line-height: 1.4; text-align: center;
+}
+@media (max-height: 480px) {
+  .sig-top { padding: 5px 10px; }
+  .sig-btns .btn { min-height: 34px; padding: 5px 11px; font-size: 13px; }
+  .sig-stage { padding: 6px 10px; }
+  .sig-hint { padding: 4px 10px calc(5px + env(safe-area-inset-bottom, 0px)); font-size: 11.5px; }
+}
 
 /* ---------------------------------------------------------------- photo editor modal */
 

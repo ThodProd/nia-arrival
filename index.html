@@ -259,6 +259,23 @@
   </div>
 </div>
 
+<div id="sigModal" class="sig-modal" hidden>
+  <div class="sig-top">
+    <div class="sig-title"><b>Подпись</b><span id="sigModalSub" class="modal-sub"></span></div>
+    <div class="sig-btns">
+      <button type="button" class="btn btn-small btn-ghost" data-sigact="clear">Очистить</button>
+      <button type="button" class="btn btn-small btn-ghost" data-sigact="rotate">↻ Повернуть</button>
+      <button type="button" class="btn btn-small btn-primary" data-sigact="collapse">Свернуть</button>
+    </div>
+  </div>
+  <div class="sig-stage" id="sigStage">
+    <div class="sig-box" id="sigBox">
+      <canvas id="sigFull" width="1650" height="450" aria-label="Поле для подписи на весь экран"></canvas>
+    </div>
+  </div>
+  <p class="sig-hint">Расписывайтесь пальцем или стилусом. Поверните телефон боком — поле станет больше. Кнопка «Свернуть» вернёт к анкете.</p>
+</div>
+
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="regions.js"></script>

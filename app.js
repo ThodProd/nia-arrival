@@ -472,7 +472,7 @@
               '<label class="field req"><span>Email</span><input type="email" data-f="email" value="' + esc(t.email) + '" autocomplete="off" spellcheck="false" placeholder="name@example.com"></label>' +
             '</div>' +
             '<div class="sig-block">' +
-              '<div class="row-between"><b>Подпись <span class="req-star">*</span></b><button type="button" class="btn btn-small btn-ghost" data-act="clearSig">Очистить</button></div>' +
+              '<div class="row-between"><b>Подпись <span class="req-star">*</span></b><div class="sig-tools"><button type="button" class="btn btn-small" data-act="expandSig">На весь экран</button><button type="button" class="btn btn-small btn-ghost" data-act="clearSig">Очистить</button></div></div>' +
               '<div class="sig-wrap' + (t.signature.png ? '' : ' empty') + '"><canvas data-sig="' + i + '" width="550" height="150" aria-label="Поле для подписи"></canvas></div>' +
               '<label class="check"><input type="checkbox" data-f="agreed"' + (t.signature.agreed ? ' checked' : '') + '><span><span class="req-star">*</span> Подтверждаю, что данные, фото и подпись верны. Подпись сохранена заранее и будет подставлена в форму NIA.</span></label>' +
             '</div>' +
@@ -547,6 +547,206 @@
     }
     canvas.addEventListener('pointerup', finish);
     canvas.addEventListener('pointercancel', finish);
+  }
+
+  // ---------------------------------------------------------------- fullscreen signature (phone-friendly, landscape)
+
+  var SIG_ASPECT = 550 / 150;
+  var SIG_FULL_W = 1650, SIG_FULL_H = 450;
+  var sigFull = null;
+
+  function refreshSigCardCanvas(index) {
+    var card = $('travelers').querySelector('.traveler[data-index="' + index + '"]');
+    if (!card) return;
+    var canvas = card.querySelector('canvas[data-sig="' + index + '"]');
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    var wrap = canvas.parentElement;
+    var png = cfg.travelers[index] && cfg.travelers[index].signature.png;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (wrap) wrap.classList.toggle('empty', !png);
+    if (!png) return;
+    var img = new Image();
+    img.onload = function () {
+      try { ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height); } catch (e) { /* ignore */ }
+    };
+    img.src = 'data:image/png;base64,' + png;
+  }
+
+  function fitSigCanvas() {
+    if (!sigFull) return;
+    var stage = $('sigStage'), canvas = $('sigFull');
+    if (!stage || !canvas) return;
+    var cs = window.getComputedStyle(stage);
+    var availW = stage.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    var availH = stage.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+    if (!(availW > 0) || !(availH > 0)) return;
+    var w = Math.max(1, Math.floor(Math.min(availW, availH * SIG_ASPECT)));
+    var h = Math.max(1, Math.floor(w / SIG_ASPECT));
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+  }
+
+  function drawSigFullFromPng() {
+    if (!sigFull) return;
+    var canvas = $('sigFull');
+    var ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    var t = cfg.travelers[sigFull.index];
+    if (!t || !t.signature.png) return;
+    var img = new Image();
+    var token = sigFull.token;
+    img.onload = function () {
+      if (!sigFull || sigFull.token !== token) return;
+      try { ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height); } catch (e) { /* ignore */ }
+    };
+    img.src = 'data:image/png;base64,' + t.signature.png;
+  }
+
+  function commitSigFull() {
+    if (!sigFull) return;
+    var canvas = $('sigFull');
+    var t = cfg.travelers[sigFull.index];
+    if (!t) return;
+    var out = document.createElement('canvas');
+    out.width = 550; out.height = 150;
+    var octx = out.getContext('2d');
+    octx.clearRect(0, 0, out.width, out.height);
+    octx.imageSmoothingEnabled = true;
+    octx.drawImage(canvas, 0, 0, out.width, out.height);
+    t.signature.png = out.toDataURL('image/png').replace(/^data:.*?;base64,/, '');
+    refreshSigCardCanvas(sigFull.index);
+    refreshAllTravelerStates();
+    renderChecklist();
+    updateSavePill();
+    scheduleSave();
+  }
+
+  function clearSigFull() {
+    if (!sigFull) return;
+    var canvas = $('sigFull');
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    var t = cfg.travelers[sigFull.index];
+    if (t) t.signature.png = '';
+    refreshSigCardCanvas(sigFull.index);
+    refreshAllTravelerStates();
+    renderChecklist();
+    updateSavePill();
+    scheduleSave();
+  }
+
+  function lockSigLandscape() {
+    try {
+      if (window.screen && screen.orientation && screen.orientation.lock) {
+        var p = screen.orientation.lock('landscape');
+        if (p && p.catch) p.catch(function () { /* orientation lock unavailable — user can rotate manually */ });
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function toggleSigOrientation() {
+    if (!sigFull) return;
+    var o = window.screen && screen.orientation;
+    if (!o || !o.lock) {
+      toast('Поверните телефон боком — поле подстроится автоматически.', '');
+      return;
+    }
+    var next = String(o.type || '').indexOf('landscape') === 0 ? 'portrait' : 'landscape';
+    try {
+      var p = o.lock(next);
+      if (p && p.then) {
+        p.then(function () { setTimeout(fitSigCanvas, 250); }, function () {
+          toast('Поверните телефон боком вручную — поле подстроится.', '');
+        });
+      }
+    } catch (e) {
+      toast('Поверните телефон боком вручную — поле подстроится.', '');
+    }
+  }
+
+  function openSigFull(index) {
+    var t = cfg.travelers[index];
+    var modal = $('sigModal');
+    var canvas = $('sigFull');
+    if (!t || !modal || !canvas) return;
+    sigFull = { index: index, drawing: false, moved: false, last: null, token: {} };
+    canvas.width = SIG_FULL_W; canvas.height = SIG_FULL_H;
+    $('sigModalSub').textContent = t.label || ('Путешественник ' + (index + 1));
+    modal.hidden = false;
+    document.body.classList.add('sig-open');
+    fitSigCanvas();
+    drawSigFullFromPng();
+    var touch = false;
+    try { touch = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window); } catch (e) { /* ignore */ }
+    if (touch) {
+      try {
+        if (modal.requestFullscreen) {
+          var p = modal.requestFullscreen({ navigationUI: 'hide' });
+          if (p && p.catch) p.catch(function () { /* fullscreen not allowed (iOS) — CSS overlay still covers the screen */ });
+        } else if (modal.webkitRequestFullscreen) {
+          modal.webkitRequestFullscreen();
+        }
+      } catch (e) { /* ignore */ }
+      setTimeout(function () { if (sigFull) lockSigLandscape(); }, 150);
+    }
+    requestAnimationFrame(function () { fitSigCanvas(); });
+  }
+
+  function closeSigFull() {
+    if (!sigFull) return;
+    var modal = $('sigModal');
+    var index = sigFull.index;
+    sigFull = null;
+    if (modal) modal.hidden = true;
+    document.body.classList.remove('sig-open');
+    try {
+      if (document.fullscreenElement === modal && document.exitFullscreen) {
+        var p = document.exitFullscreen();
+        if (p && p.catch) p.catch(function () {});
+      }
+    } catch (e) { /* ignore */ }
+    try { if (window.screen && screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* ignore */ }
+    refreshSigCardCanvas(index);
+  }
+
+  function sigFullPos(ev) {
+    var canvas = $('sigFull');
+    var r = canvas.getBoundingClientRect();
+    return {
+      x: (ev.clientX - r.left) * (canvas.width / Math.max(1, r.width)),
+      y: (ev.clientY - r.top) * (canvas.height / Math.max(1, r.height))
+    };
+  }
+  function onSigFullDown(ev) {
+    if (!sigFull) return;
+    if (ev.button !== undefined && ev.button !== 0) return;
+    ev.preventDefault();
+    try { $('sigFull').setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    sigFull.drawing = true; sigFull.moved = false; sigFull.last = sigFullPos(ev);
+  }
+  function onSigFullMove(ev) {
+    if (!sigFull || !sigFull.drawing) return;
+    ev.preventDefault();
+    var canvas = $('sigFull'), ctx = canvas.getContext('2d');
+    var p = sigFullPos(ev), last = sigFull.last;
+    if (Math.abs(p.x - last.x) + Math.abs(p.y - last.y) < 2) return;
+    sigFull.moved = true;
+    ctx.strokeStyle = '#000';
+    ctx.fillStyle = '#000';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(last.x, last.y);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    sigFull.last = p;
+  }
+  function onSigFullUp() {
+    if (!sigFull || !sigFull.drawing) return;
+    sigFull.drawing = false;
+    if (!sigFull.moved) return;
+    commitSigFull();
   }
 
   function refreshTravelerState(i) {
@@ -1143,6 +1343,8 @@
       renderTravelers();
       refreshLight();
       scheduleSave();
+    } else if (act === 'expandSig') {
+      openSigFull(i);
     } else if (act === 'editPhoto') {
       openPhotoEditorFromStored(i);
     } else if (act === 'removeTraveler') {
@@ -1224,10 +1426,45 @@
       peWrap.addEventListener('pointerup', pePointerUp);
       peWrap.addEventListener('pointercancel', pePointerUp);
     }
+    var sigModal = $('sigModal');
+    if (sigModal) {
+      sigModal.addEventListener('click', function (ev) {
+        var btn = ev.target.closest ? ev.target.closest('[data-sigact]') : null;
+        if (!btn) return;
+        var act = btn.getAttribute('data-sigact');
+        if (act === 'collapse') closeSigFull();
+        else if (act === 'clear') clearSigFull();
+        else if (act === 'rotate') toggleSigOrientation();
+      });
+    }
+    var sigFullCanvas = $('sigFull');
+    if (sigFullCanvas) {
+      sigFullCanvas.addEventListener('pointerdown', onSigFullDown);
+      sigFullCanvas.addEventListener('pointermove', onSigFullMove);
+      sigFullCanvas.addEventListener('pointerup', onSigFullUp);
+      sigFullCanvas.addEventListener('pointercancel', onSigFullUp);
+    }
     document.addEventListener('keydown', function (ev) {
-      if ((ev.key === 'Escape' || ev.key === 'Esc') && pe) closePhotoModal();
+      if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+      if (sigFull) closeSigFull();
+      else if (pe) closePhotoModal();
     });
-    window.addEventListener('resize', function () { if (pe) fitPeCanvas(); });
+    window.addEventListener('resize', function () {
+      if (pe) fitPeCanvas();
+      if (sigFull) fitSigCanvas();
+    });
+    window.addEventListener('orientationchange', function () {
+      setTimeout(function () { if (sigFull) fitSigCanvas(); }, 250);
+    });
+    document.addEventListener('fullscreenchange', function () {
+      if (!sigFull) return;
+      fitSigCanvas();
+      if (document.fullscreenElement === $('sigModal')) lockSigLandscape();
+      setTimeout(fitSigCanvas, 150);
+    });
+    if (window.visualViewport && window.visualViewport.addEventListener) {
+      window.visualViewport.addEventListener('resize', function () { if (sigFull) fitSigCanvas(); });
+    }
 
     $('addTravelerBtn').addEventListener('click', function () {
       if (cfg.travelers.length >= MAX_TRAVELERS) return;
