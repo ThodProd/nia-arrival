@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="no-referrer">
+  <title>NIA Arrival Card — помощник заполнения</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314306b'/%3E%3Ctext x='32' y='42' font-family='Segoe UI,Arial' font-size='26' font-weight='700' fill='%23fff' text-anchor='middle'%3ENIA%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap hero-in">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">NIA</div>
+      <div>
+        <h1>Въездная карта КНР</h1>
+        <p>Автозаполнение официальной формы NIA для двоих путешественников</p>
+      </div>
+    </div>
+    <div class="hero-status">
+      <span id="saveState" class="pill pill-muted">Загрузка…</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card intro">
+    <h2>Как это работает</h2>
+    <ol class="how">
+      <li><b>Заполните данные ниже.</b> Они хранятся только в этом браузере (<code>localStorage</code>) и никуда не отправляются, пока вы сами не запустите отправку на сайте NIA.</li>
+      <li><b>Добавьте закладку «Заполнить карту NIA»</b> на панель закладок (кнопка в разделе «Проверка и запуск»).</li>
+      <li><b>Проверьте всё в режиме «Проверка без отправки»:</b> откройте сайт NIA, нажмите закладку — форма заполнится, но финальная отправка будет заблокирована, а вы увидите сводку.</li>
+      <li><b>В день поездки</b> включите «Боевой режим», откройте сайт NIA и нажмите закладку. Форма заполнится и отправится, на странице появится QR-код. Для второго путешественника — одна кнопка в панели помощника.</li>
+    </ol>
+    <p class="small muted">Сайт полностью статический: без аналитики, трекеров и внешних библиотек. Паспортные данные, фото и подписи передаются только на официальный сайт <b>s.nia.gov.cn</b> в момент отправки.</p>
+  </section>
+
+  <section class="card" id="secMode">
+    <div class="card-head">
+      <span class="num">1</span>
+      <h2>Режим работы</h2>
+    </div>
+    <div class="mode-grid" role="radiogroup" aria-label="Режим работы">
+      <label class="mode-card" id="modeDryCard">
+        <input type="radio" name="mode" value="dry" id="modeDry">
+        <div>
+          <b>Проверка без отправки</b>
+          <span>Форма заполняется, но запрос на сохранение блокируется. Вы видите сводку и контрольные проверки. Данные в NIA не уходят.</span>
+        </div>
+      </label>
+      <label class="mode-card mode-live" id="modeLiveCard">
+        <input type="radio" name="mode" value="live" id="modeLive">
+        <div>
+          <b>Боевой режим</b>
+          <span>Реальная отправка на s.nia.gov.cn и получение QR-кода. Включайте только в день поездки, когда готовы отправить карту.</span>
+        </div>
+      </label>
+    </div>
+    <p class="note" id="modeNote"></p>
+  </section>
+
+  <section class="card" id="secEntry">
+    <div class="card-head">
+      <span class="num">2</span>
+      <h2>Въезд в Китай</h2>
+    </div>
+    <div class="grid grid-3">
+      <label class="field">
+        <span>Дата въезда</span>
+        <input type="date" id="entryDate" autocomplete="off">
+      </label>
+      <label class="field">
+        <span>Цель въезда</span>
+        <select id="entryPurpose"></select>
+      </label>
+      <label class="field">
+        <span>Способ въезда</span>
+        <select id="entryTransport"></select>
+      </label>
+    </div>
+    <div class="grid grid-2">
+      <label class="field">
+        <span>Город въезда (регион КНР)</span>
+        <select id="entryCity"></select>
+      </label>
+      <label class="field">
+        <span>КПП въезда</span>
+        <select id="entryPort"></select>
+      </label>
+    </div>
+    <p class="hint">Для автобуса Владивосток → Хуньчунь: способ въезда «Автомобиль / автобус», город «Яньбянь-Корейский автономный округ», КПП «Хуньчунь». Безвизовый въезд (правило 720) применяется автоматически.</p>
+  </section>
+
+  <section class="card" id="secStay">
+    <div class="card-head">
+      <span class="num">3</span>
+      <h2>Пребывание в Китае</h2>
+    </div>
+    <div class="grid grid-2">
+      <label class="field">
+        <span>Провинция (первый адрес пребывания)</span>
+        <select id="stayProvince"></select>
+      </label>
+      <label class="field">
+        <span>Город (адрес пребывания и город назначения)</span>
+        <select id="stayCity"></select>
+      </label>
+    </div>
+    <label class="field">
+      <span>Полный адрес отеля (латиницей или иероглифами)</span>
+      <textarea id="addrDetail" rows="2" spellcheck="false" placeholder="Room …, Street …, District, City, Province, China"></textarea>
+    </label>
+    <div class="row-between">
+      <span class="hint">Город назначения: <b id="destPreview">—</b>. Допустимы латиница, цифры, пробелы и иероглифы (кириллица не пройдёт). Лимит NIA — 100 байт.</span>
+      <span class="counter" id="addrBytes">0 / 100</span>
+    </div>
+    <div class="grid grid-2 top-gap">
+      <label class="field">
+        <span>Приглашающая сторона / принимающее лицо</span>
+        <select id="hasInviter">
+          <option value="0">Нет — останавливаемся в отеле</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Маршрут выезда подтверждён?</span>
+        <select id="exitDefined">
+          <option value="0">Нет — маршрут выезда пока не подтверждён</option>
+        </select>
+      </label>
+    </div>
+    <p class="hint">Сайт пока поддерживает только вариант «маршрут выезда не подтверждён»: поля даты, города и КПП выезда не отправляются. Это допустимо, даже если примерная дата выезда уже известна — NIA принимает карту без подтверждённого маршрута выезда.</p>
+  </section>
+
+  <section class="card" id="secTravelers">
+    <div class="card-head">
+      <span class="num">4</span>
+      <h2>Путешественники</h2>
+    </div>
+    <p class="hint">Данные вводите строго как в загранпаспорте: фамилия и имя — латиницей заглавными буквами, номер документа — только цифры (без серии и пробелов). Подпись рисуется один раз для каждого путешественника.</p>
+    <div id="travelers"></div>
+    <div class="add-row">
+      <button type="button" class="btn btn-ghost" id="addTravelerBtn">+ Добавить путешественника</button>
+    </div>
+  </section>
+
+  <section class="card" id="secLaunch">
+    <div class="card-head">
+      <span class="num">5</span>
+      <h2>Проверка и запуск</h2>
+    </div>
+    <div id="checklist" class="checklist"></div>
+
+    <div class="bm-box">
+      <h3>Закладка для сайта NIA</h3>
+      <p>Перетащите синюю кнопку на панель закладок браузера. В Chrome / Edge панель закладок включается сочетанием <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>. Можно также скопировать код и создать закладку вручную (URL = скопированный код).</p>
+      <p class="bm-row">
+        <a id="bookmarklet" class="btn btn-primary btn-bm" href="#" draggable="true" title="Перетащите меня на панель закладок">Заполнить карту NIA</a>
+        <button type="button" class="btn btn-ghost" id="copyBookmarklet">Скопировать код закладки</button>
+      </p>
+      <p class="hint">Закладка работает только на открытой странице <b>s.nia.gov.cn</b> (вкладка «Заполнение въездной карты»). При нажатии откроется небольшое окно передачи данных — оно само закроется. Разрешите всплывающие окна для s.nia.gov.cn, если браузер спросит.</p>
+    </div>
+
+    <details class="details">
+      <summary>Подробная инструкция по шагам</summary>
+      <ol class="how">
+        <li><b>Подготовка (дома, до поездки).</b> Заполните путешественников, нарисуйте обе подписи, поставьте галочки согласия. Нажмите «Сохранить» и убедитесь, что сверху появилось «Сохранено в браузере».</li>
+        <li><b>Закладка.</b> Перетащите кнопку «Заполнить карту NIA» на панель закладок. Ничего никуда не отправляется.</li>
+        <li><b>Проверка.</b> Оставьте режим «Проверка без отправки». Откройте <code>https://s.nia.gov.cn/ArrivalCardFillingPC/entry-registation-home</code> (дождитесь загрузки), нажмите закладку. Появится панель помощника: форма заполнится, отправка будет заблокирована, вы увидите список контрольных проверок и кнопки «Проверить…» для каждого путешественника. Убедитесь, что все пункты зелёные.</li>
+        <li><b>В день поездки.</b> На этом сайте переключите режим на «Боевой режим» (подтвердите). Откройте сайт NIA и нажмите закладку. Дождитесь QR-кода на странице NIA — это карта первого путешественника.</li>
+        <li><b>Сохраните QR.</b> На странице NIA под QR-кодом есть кнопки скачивания PDF и отправки на email (по умолчанию подставлен email путешественника). Сохраните QR и только потом нажимайте в панели помощника «Заполнить для …» для второго путешественника — страница успеха сменится на новую заявку.</li>
+        <li><b>Второй путешественник.</b> Нажмите кнопку в панели помощника, дождитесь второго QR-кода и сохраните его. Готово.</li>
+      </ol>
+    </details>
+
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="saveBtn">Сохранить</button>
+      <button type="button" class="btn" id="exportBtn">Скачать JSON</button>
+      <button type="button" class="btn" id="importBtn">Загрузить JSON</button>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+      <button type="button" class="btn btn-danger-ghost" id="resetBtn">Сбросить всё</button>
+    </div>
+    <p class="hint">JSON-файл содержит паспортные данные, фото и подписи. Передавайте его только себе и не публикуйте. Сброс удаляет данные из этого браузера.</p>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <p>Частный помощник для заполнения въездной карты КНР. Не является официальным сайтом NIA. Актуальность правил и полей проверяйте на s.nia.gov.cn.</p>
+  </div>
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="regions.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

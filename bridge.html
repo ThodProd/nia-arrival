@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>NIA Arrival — передача данных</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 18px;
+      background: #eef2f8; color: #16203a;
+      font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    }
+    .box {
+      width: 100%; max-width: 380px; background: #fff; border-radius: 16px; padding: 24px 22px 20px;
+      box-shadow: 0 14px 40px rgba(20, 48, 107, .16); text-align: center; border-top: 5px solid #1d4ed8;
+    }
+    .box.ok { border-top-color: #15803d; }
+    .box.err { border-top-color: #b91c1c; }
+    .logo {
+      width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 14px; display: grid; place-items: center;
+      background: #14306b; color: #fff; font-weight: 800; letter-spacing: .06em; font-size: 16px;
+    }
+    h1 { margin: 0 0 8px; font-size: 18px; }
+    #status { margin: 0; font-size: 14.5px; color: #34405a; }
+    #hint { margin: 10px 0 0; font-size: 12.5px; color: #5f6b82; }
+    .spinner {
+      width: 34px; height: 34px; margin: 14px auto 4px; border-radius: 50%;
+      border: 4px solid #dbe6ff; border-top-color: #1d4ed8; animation: spin 0.9s linear infinite;
+    }
+    .box.ok .spinner, .box.err .spinner { display: none; }
+    .icon { display: none; width: 40px; height: 40px; margin: 8px auto 6px; border-radius: 50%; place-items: center; color: #fff; font-weight: 800; font-size: 20px; }
+    .box.ok .icon, .box.err .icon { display: grid; }
+    .box.ok .icon { background: #15803d; }
+    .box.err .icon { background: #b91c1c; }
+    .icon::before { content: "✓"; }
+    .box.err .icon::before { content: "!"; }
+    .box.err .icon { display: grid; }
+    button {
+      margin-top: 16px; padding: 8px 16px; border: 1.5px solid #dbe2ee; background: #fff; color: #16203a;
+      border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: #f6f8fc; }
+    .foot { margin: 12px 0 0; font-size: 12px; color: #8490a5; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.5s; } }
+  </style>
+</head>
+<body>
+  <div class="box" id="box">
+    <div class="logo">NIA</div>
+    <h1>Передача данных помощнику</h1>
+    <div class="spinner" id="spinner" aria-hidden="true"></div>
+    <div class="icon" aria-hidden="true"></div>
+    <p id="status" role="status" aria-live="polite">Подключаемся к странице NIA…</p>
+    <p id="hint">Данные передаются только на s.nia.gov.cn. Окно закроется автоматически.</p>
+    <button type="button" id="closeBtn" hidden>Закрыть окно</button>
+    <p class="foot">Настройки: <span id="origin"></span></p>
+  </div>
+  <script src="bridge.js"></script>
+</body>
+</html>
