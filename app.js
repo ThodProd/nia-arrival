@@ -1359,7 +1359,94 @@
     }
   }
 
+  // ---------------------------------------------------------------- quick pick buttons (province / cities)
+
+  var HUNCHUN_TOAST = 'Хуньчунь в списке NIA — Яньбянь-Корейский автономный округ (延边朝鲜族自治州, 222400)';
+
+  function quickEntryCity(code) {
+    var ec = entryCityByCode(code) || ENTRY_CITY;
+    cfg.entry.cityCode = ec.code;
+    cfg.entry.cityName = ec.name;
+    cfg.entry.cityRu = ec.ru;
+    cfg.entry.cityEn = ec.en;
+    $('entryCity').value = ec.code;
+    refreshLight();
+    scheduleSave();
+    toast('Регион въезда: ' + placeLabel(ec), 'ok');
+  }
+  function quickEntryPort(code) {
+    var p = portKnown(code);
+    if (!p) return;
+    cfg.entry.port = { value: p.value, text: p.text, ru: p.ru || '', enText: p.enText };
+    $('entryPort').value = p.value;
+    refreshLight();
+    scheduleSave();
+    toast('КПП въезда: ' + p.text + ' (' + (p.ru || p.enText) + ') · код ' + p.value, 'ok');
+  }
+  function quickStayProvince(code) {
+    var prov = provinceByCode(code);
+    if (!prov) return;
+    var oldCity = cfg.stay.cityCode;
+    var cities = provinceCities(prov);
+    cfg.stay.provinceCode = prov.code;
+    cfg.stay.cityCode = cities.some(function (c) { return c.code === oldCity; }) ? oldCity : (cities[0] ? cities[0].code : '');
+    $('stayProvince').value = prov.code;
+    renderStayCities();
+    syncStay(cfg);
+    updateStayPreview();
+    refreshLight();
+    scheduleSave();
+    toast('Провинция: ' + placeLabel(prov), 'ok');
+  }
+  function quickStayCity(provCode, cityCode) {
+    var prov = provinceByCode(provCode);
+    if (!prov) return;
+    var cities = provinceCities(prov);
+    if (!cities.some(function (c) { return c.code === cityCode; })) return;
+    cfg.stay.provinceCode = provCode;
+    cfg.stay.cityCode = cityCode;
+    $('stayProvince').value = provCode;
+    renderStayCities();
+    syncStay(cfg);
+    updateStayPreview();
+    refreshLight();
+    scheduleSave();
+  }
+  function quickTransitSlot(slotIndex, code) {
+    var ids = ['transit1', 'transit2', 'transit3'];
+    var sel = $(ids[slotIndex]);
+    if (!sel) return;
+    sel.value = code;
+    var codes = ids.map(function (x) { return $(x).value; }).filter(Boolean);
+    cfg.stay.transit = normalizeTransit(codes);
+    renderTransit();
+    refreshLight();
+    scheduleSave();
+  }
+  function applyQuick(action) {
+    if (action === 'entryYanbian') quickEntryCity('222400');
+    else if (action === 'entryHunchun') quickEntryPort('438');
+    else if (action === 'stayJilin') quickStayProvince('220000');
+    else if (action === 'stayHunchun') {
+      quickStayCity('220000', '222400');
+      // The destination city must not repeat in transit — remove the duplicate automatically.
+      cfg.stay.transit = normalizeTransit((cfg.stay.transit || []).filter(function (x) { return x && x.code !== '222400'; }));
+      renderTransit();
+      refreshLight();
+      scheduleSave();
+      toast('Город назначения: Яньбянь (Хуньчунь), 222400 — ' + HUNCHUN_TOAST, 'ok');
+    } else if (action === 'transit1Hunchun') { quickTransitSlot(0, '222400'); toast(HUNCHUN_TOAST, 'ok'); }
+    else if (action === 'transit2Hunchun') { quickTransitSlot(1, '222400'); toast(HUNCHUN_TOAST, 'ok'); }
+    else if (action === 'transit3Hunchun') { quickTransitSlot(2, '222400'); toast(HUNCHUN_TOAST, 'ok'); }
+  }
+
   function bindEvents() {
+    document.addEventListener('click', function (ev) {
+      var btn = ev.target.closest ? ev.target.closest('[data-quick]') : null;
+      if (!btn) return;
+      ev.preventDefault();
+      applyQuick(btn.getAttribute('data-quick'));
+    });
     $('modeDry').addEventListener('change', onModeChange);
     $('modeLive').addEventListener('change', onModeChange);
 

@@ -100,6 +100,17 @@ main { padding-top: 22px; padding-bottom: 30px; }
 .top-gap { margin-top: 12px; }
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .field > span { font-size: 13px; font-weight: 600; color: #34405a; }
+.quick-row { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.quick-row > select { flex: 1 1 0; min-width: 0; width: auto; }
+.quick-btn {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 10px; min-height: 40px; border-radius: 9px;
+  border: 1.5px solid #bfdbfe; background: #eff6ff; color: #1d4ed8;
+  font: inherit; font-size: 12.5px; font-weight: 700; line-height: 1.1; white-space: nowrap;
+  cursor: pointer; touch-action: manipulation;
+}
+.quick-btn:hover { background: #dbeafe; border-color: #93c5fd; }
+.quick-btn:active { transform: translateY(1px); }
 .req-star { color: #dc2626; font-weight: 800; }
 .field.req > span::after { content: " *"; color: #dc2626; font-weight: 800; }
 .req-legend { margin: 10px 0 0; }
@@ -246,7 +257,13 @@ body.sig-open { overflow: hidden; overscroll-behavior: none; }
 .sig-title b { font-size: 15px; }
 .sig-title .modal-sub { color: #cbd5e1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 42vw; }
 .sig-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
-.sig-btns .btn { touch-action: manipulation; }
+.sig-btns .btn {
+  touch-action: manipulation;
+  background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .45); color: #fff;
+}
+.sig-btns .btn:hover { background: rgba(255, 255, 255, .28); border-color: rgba(255, 255, 255, .7); }
+.sig-btns .btn-primary { background: var(--brand); border-color: #60a5fa; color: #fff; }
+.sig-btns .btn-primary:hover { background: #1a44bd; border-color: #93c5fd; }
 .sig-stage {
   flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center;
   padding: 10px; overflow: hidden;
@@ -362,6 +379,7 @@ body.modal-open { overflow: hidden; }
   }
   .btn { padding: 11px 15px; min-height: 44px; }
   .btn-small { padding: 8px 12px; font-size: 13.5px; min-height: 40px; }
+  .quick-btn { min-height: 44px; font-size: 13px; padding: 0 11px; }
   .btn-icon { padding: 7px 11px; font-size: 13.5px; min-height: 36px; }
   .t-label { width: 140px !important; font-size: 16px !important; }
   .actions { gap: 8px; }

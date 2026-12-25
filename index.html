@@ -84,11 +84,17 @@
     <div class="grid grid-2">
       <label class="field req">
         <span>Регион (город) въезда в КНР</span>
-        <select id="entryCity"></select>
+        <div class="quick-row">
+          <select id="entryCity"></select>
+          <button type="button" class="quick-btn" data-quick="entryYanbian" title="Наш регион въезда: Яньбянь-Корейский автономный округ (Хуньчунь), код 222400">Яньбянь</button>
+        </div>
       </label>
       <label class="field req">
         <span>КПП въезда</span>
-        <select id="entryPort"></select>
+        <div class="quick-row">
+          <select id="entryPort"></select>
+          <button type="button" class="quick-btn" data-quick="entryHunchun" title="КПП Хуньчунь (珲春), код 438">Хуньчунь</button>
+        </div>
       </label>
     </div>
     <p class="hint">В списках китайские названия показаны так, как они называются в форме NIA, а в скобках — по-русски и латиницей (пиньинь). Регион въезда можно выбрать любой из списка; по умолчанию стоит наш — «Яньбянь-Корейский автономный округ» (Хуньчунь). Для автобуса Владивосток → Хуньчунь: способ въезда «Автомобиль / автобус», КПП «Хуньчунь». Безвизовый въезд для граждан РФ (правило 720, sblxdm=11) применяется автоматически — виза не нужна.</p>
@@ -102,11 +108,17 @@
     <div class="grid grid-2">
       <label class="field req">
         <span>Провинция (первый адрес пребывания)</span>
-        <select id="stayProvince"></select>
+        <div class="quick-row">
+          <select id="stayProvince"></select>
+          <button type="button" class="quick-btn" data-quick="stayJilin" title="Наша северная провинция — Цзилинь / Гирин (Jilin), код 220000">Цзилинь</button>
+        </div>
       </label>
       <label class="field req">
         <span>Город назначения (где вы остаётесь дольше всего) — в скобках русское и латинское название</span>
-        <select id="stayCity"></select>
+        <div class="quick-row">
+          <select id="stayCity"></select>
+          <button type="button" class="quick-btn" data-quick="stayHunchun" title="Хуньчунь — в Яньбянь-Корейском автономном округе (в списке NIA: 延边朝鲜族自治州, 222400)">Хуньчунь</button>
+        </div>
       </label>
     </div>
     <label class="field req">
@@ -116,15 +128,24 @@
     <div class="grid grid-3 top-gap">
       <label class="field">
         <span>Город транзита / переезда 1 (в Китае)</span>
-        <select id="transit1" aria-label="Город транзита 1"></select>
+        <div class="quick-row">
+          <select id="transit1" aria-label="Город транзита 1"></select>
+          <button type="button" class="quick-btn" data-quick="transit1Hunchun" title="Хуньчунь — в Яньбянь-Корейском автономном округе (в списке NIA: 延边朝鲜族自治州, 222400)">Хуньчунь</button>
+        </div>
       </label>
       <label class="field">
         <span>Город транзита / переезда 2</span>
-        <select id="transit2" aria-label="Город транзита 2"></select>
+        <div class="quick-row">
+          <select id="transit2" aria-label="Город транзита 2"></select>
+          <button type="button" class="quick-btn" data-quick="transit2Hunchun" title="Хуньчунь — в Яньбянь-Корейском автономном округе (в списке NIA: 延边朝鲜族自治州, 222400)">Хуньчунь</button>
+        </div>
       </label>
       <label class="field">
         <span>Город транзита / переезда 3</span>
-        <select id="transit3" aria-label="Город транзита 3"></select>
+        <div class="quick-row">
+          <select id="transit3" aria-label="Город транзита 3"></select>
+          <button type="button" class="quick-btn" data-quick="transit3Hunchun" title="Хуньчунь — в Яньбянь-Корейском автономном округе (в списке NIA: 延边朝鲜族自治州, 222400)">Хуньчунь</button>
+        </div>
       </label>
     </div>
     <p class="hint">Если поездка проходит через несколько городов, укажите здесь остальные города (до 3, необязательно) — они заполнятся в NIA в поле «Города транзита в Китае» (在华经停城市, <code>jtcs</code>). Город назначения выше — тот, где вы остаётесь дольше всего. Если город один — оставьте «— нет —».</p>
