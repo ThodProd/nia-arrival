@@ -209,6 +209,30 @@
     return routeById(cfg && cfg.entry && cfg.entry.route);
   }
   function routeLabel(p) { return p ? p.from + ' → ' + p.to : ''; }
+  // Short Russian name of the NIA city/prefecture used in presets. County-level border cities
+  // (Suifenhe, Dongning, Mishan, Fuyuan, Tongjiang, Raohe) are absent from the NIA list, where
+  // they belong to their prefecture-level city (Mudanjiang, Jixi, Jiamusi, Shuangyashan...).
+  // Hunchun/Yanbian is the exception: placeLabel shows Hunchun first for 222400.
+  function niaCityShort(code, fallback) {
+    code = String(code || '');
+    if (code === ENTRY_CITY.code) return 'Хуньчунь';
+    var c = entryCityByCode(code);
+    return (c && (c.ru || c.name)) || fallback || code;
+  }
+  function routeEntryShort(p) { return p ? niaCityShort(p.entryCity, p.stayLabel) : ''; }
+  function routeStayShort(p) { return p ? niaCityShort(p.stayCity, p.stayLabel) : ''; }
+  function routeRegionDiffers(p) { return !!p && routeEntryShort(p) !== p.stayLabel; }
+  function routeRegionExplain(p) {
+    if (!routeRegionDiffers(p)) return '';
+    var ec = entryCityByCode(p.entryCity) || ENTRY_CITY;
+    return 'В форме NIA регион въезда — ' + ec.name + ' (' + routeEntryShort(p) + ' · ' + ec.en + ', код ' + ec.code + '): ' +
+      p.stayLabel + ' входит в этот регион и выбирается в поле «КПП въезда».';
+  }
+  function routeRegionShortNote(p) {
+    if (!routeRegionDiffers(p)) return '';
+    var ec = entryCityByCode(p.entryCity) || ENTRY_CITY;
+    return ' В NIA регион въезда — ' + routeEntryShort(p) + ' (' + ec.name + '), а ' + p.stayLabel + ' — это КПП въезда.';
+  }
   function transportLabel(code) {
     for (var i = 0; i < TRANSPORTS.length; i++) if (TRANSPORTS[i].value === String(code)) return TRANSPORTS[i].label;
     return String(code || '');
@@ -1299,20 +1323,13 @@
     }
     var preset = routeById(cfg.entry.route);
     if (!preset) {
-      var d = routeById(DEFAULT_SUGGESTION_ID);
-      var dProv = provinceByCode(d.stayProvince);
       note.innerHTML = '<div class="route-note-head"><b>Другое — ручной выбор</b></div>' +
         facts([
           ['Регион въезда', 'выберите сами в разделе 2'],
           ['КПП въезда', 'выберите сами в разделе 2'],
           ['Способ въезда', 'выберите сами в разделе 2']
         ]) +
-        '<div class="route-note-sub">Списки ниже — все регионы, провинции и города, как раньше; транзит — все города. Поиск в списках: рус / англ / 中文. Стандартные подсказки:</div>' +
-        facts([
-          ['Провинция', dProv ? placeLabel(dProv) + ' · код ' + dProv.code : d.provLabel],
-          ['Город назначения', d.hint],
-          ['Транзит', d.hint]
-        ]);
+        '<div class="route-note-sub">Кнопки-подсказки скрыты — заполняйте поля вручную. Все списки ниже показывают все регионы, провинции и города; транзит — все города. Поиск в списках: рус / англ / 中文.</div>';
       return;
     }
     var ec = entryCityByCode(preset.entryCity) || ENTRY_CITY;
@@ -1321,13 +1338,16 @@
     var prov = provinceByCode(preset.stayProvince);
     var provText = prov ? placeLabel(prov) + ' · код ' + prov.code : preset.provLabel;
     var ecRu = ec.ru || ec.name;
+    var regionDiffers = routeRegionDiffers(preset);
     note.innerHTML = '<div class="route-note-head"><b>' + esc(routeLabel(preset)) + '</b></div>' +
       facts([
-        ['Регион въезда', placeLabel(ec) + ' · код ' + ec.code],
+        ['Регион въезда', placeLabel(ec) + ' · код ' + ec.code + (regionDiffers ? ' — сюда входит ' + preset.stayLabel : '')],
         ['КПП въезда', portText],
         ['Способ въезда', transportLabel(preset.transport)]
       ]) +
-      '<div class="route-note-sub">Списки ниже: регион въезда — только ' + esc(ecRu) + '; провинция — только «' + esc(preset.provLabel) +
+      (regionDiffers ? '<div class="route-note-explain"><b>Почему регион «' + esc(routeEntryShort(preset)) + '»?</b> ' + esc(routeRegionExplain(preset)) + '</div>' : '') +
+      '<div class="route-note-sub">Списки ниже: регион въезда — только ' + esc(ecRu) +
+      (regionDiffers ? ' (в него входит ' + esc(preset.stayLabel) + ')' : '') + '; провинция — только «' + esc(preset.provLabel) +
       '» (и её города); транзит — все города. Любые регионы — через «Другое». Поиск в списках: рус / англ / 中文. Кнопки-подсказки:</div>' +
       facts([
         ['Провинция', provText],
@@ -1355,18 +1375,25 @@
     var entryPortNow = !!cfg.entry.port && String(cfg.entry.port.value) === String(s.port);
     var entryPresetNow = entryCityNow && entryPortNow && String(cfg.entry.transport) === String(s.transport);
     var transitCodes = (cfg.stay.transit || []).map(function (x) { return x && x.code; });
+    // Show the value exactly as it will be inserted into the NIA list: for Suifenhe/Dongning
+    // this is the prefecture «Муданьцзян» (the border city itself is the КПП), not the other way round.
+    var entryShort = routeEntryShort(s);
+    var stayShort = routeStayShort(s);
     function set(id, cap, val, title, current, blocked) {
       var el = $(id);
       if (!el) return;
+      // In «Другое» (manual) mode every auto-suggestion button is hidden entirely.
+      el.hidden = !preset;
       el.innerHTML = '<span class="qb-cap">' + esc(cap) + '</span><span class="qb-val">' + esc(val) + '</span>';
       el.title = title;
       el.setAttribute('aria-label', cap + ': ' + val + '. ' + title);
       el.classList.toggle('is-current', !!current);
       el.classList.toggle('is-blocked', !!blocked);
     }
-    set('qEntryCity', 'Регион въезда', s.stayLabel,
+    set('qEntryCity', 'Регион въезда', entryShort,
       'Подставить в поле «Регион (город) въезда в КНР»: ' + placeLabel(ec) + ' (код ' + ec.code + ')' +
-      (preset ? '. Вместе с ним подставятся КПП «' + (port ? port.ru : '') + '» и способ «' + transportLabel(preset.transport) + '».' : '.'),
+      (preset ? '. Вместе с ним подставятся КПП «' + (port ? port.ru : '') + '» и способ «' + transportLabel(preset.transport) + '».' : '.') +
+      (preset ? ' ' + routeRegionExplain(preset) : ''),
       entryPresetNow);
     set('qEntryPort', 'КПП въезда', s.stayLabel,
       port ? 'Подставить в поле «КПП въезда»: ' + port.text + ' (' + port.ru + ' · ' + port.enText + '), код ' + port.value +
@@ -1375,14 +1402,14 @@
     set('qStayProvince', 'Провинция', s.provLabel,
       'Подставить в поле «Провинция»: ' + (prov ? placeLabel(prov) + ' (код ' + prov.code + ')' : s.provLabel) + '.',
       String(cfg.stay.provinceCode) === String(s.stayProvince));
-    set('qStayCity', 'Город назначения', s.stayLabel,
+    set('qStayCity', 'Город назначения', stayShort,
       src + ': ' + s.hint + '. Нажмите, чтобы выбрать этот город городом назначения (если он был в транзите — уберётся оттуда).',
       destCode === String(s.stayCity));
     for (var i = 0; i < 3; i++) {
       var conflict = destCode === String(s.stayCity);
-      set('qTransit' + (i + 1), 'Транзит ' + (i + 1), s.stayLabel,
+      set('qTransit' + (i + 1), 'Транзит ' + (i + 1), stayShort,
         conflict
-          ? '«' + s.stayLabel + '» уже выбран городом назначения — в транзит его добавить нельзя. Выберите в списке другой город.'
+          ? '«' + stayShort + '» уже выбран городом назначения — в транзит его добавить нельзя. Выберите в списке другой город.'
           : src + ': ' + s.hint + '. Нажмите, чтобы подставить этот город в поле «Город транзита / переезда ' + (i + 1) + '».',
         transitCodes[i] === s.stayCity && !conflict, conflict);
     }
@@ -2088,7 +2115,7 @@
       syncQuickButtons();
       refreshLight();
       scheduleSave();
-      toast('Ручной выбор («Другое»): все списки снова показывают все регионы и города; в транзите — все города. Укажите регион, КПП и способ въезда в разделе 2.', '');
+      toast('Ручной выбор («Другое»): кнопки-подсказки скрыты, все списки показывают все регионы и города; в транзите — все города. Укажите регион, КПП и способ въезда в разделе 2.', '');
       return;
     }
     var preset = routeById(id);
@@ -2102,7 +2129,7 @@
         ' (можно сменить в списке или кнопкой-подсказкой).';
     }
     if (stayChange && stayChange.removedFromTransit) extra += ' Этот город убран из транзита.';
-    toast(routeLabel(preset) + ': регион, КПП и способ въезда подставлены; списки ограничены регионом маршрута (транзит — все города).' + extra, 'ok');
+    toast(routeLabel(preset) + ': регион, КПП и способ въезда подставлены; списки ограничены регионом маршрута (транзит — все города).' + routeRegionShortNote(preset) + extra, 'ok');
   }
 
   function quickStayProvince(code) {

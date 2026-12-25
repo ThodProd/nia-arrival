@@ -118,6 +118,12 @@ main { padding-top: 22px; padding-bottom: 30px; }
 }
 .route-note-head { font-size: 14px; margin-bottom: 6px; }
 .route-note-sub { margin: 9px 0 5px; font-size: 12.5px; font-weight: 700; color: #1e3a8a; }
+.route-note-explain {
+  margin: 8px 0 0; padding: 8px 10px; border-radius: 8px;
+  background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12;
+  font-size: 12.5px; line-height: 1.45;
+}
+.route-note-explain b { color: #9a3412; }
 .route-facts { display: grid; gap: 4px; }
 .route-fact {
   display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 8px; align-items: baseline;
@@ -221,6 +227,7 @@ main { padding-top: 22px; padding-bottom: 30px; }
   font: inherit; line-height: 1.1; white-space: nowrap;
   cursor: pointer; touch-action: manipulation;
 }
+.quick-btn[hidden] { display: none !important; }
 .quick-btn .qb-cap {
   font-size: 10px; font-weight: 700; letter-spacing: .025em; text-transform: uppercase; opacity: .78;
 }
