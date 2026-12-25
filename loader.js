@@ -30,8 +30,13 @@
   var SAVE_URL = '/foreigner/entryCountry/save/v1';
   var SBLXDM = '11';
   var RULE_ID = 720;
-  var ENTRY_CITY_CODE = '222400';
-  var ENTRY_CITY_NAME = '延边朝鲜族自治州';
+  var ENTRY_CITY_DEFAULT = { code: '222400', name: '延边朝鲜族自治州' };
+  function entryCity(e) {
+    e = e || {};
+    var code = String(e.cityCode || ENTRY_CITY_DEFAULT.code);
+    var name = String(e.cityName || (code === ENTRY_CITY_DEFAULT.code ? ENTRY_CITY_DEFAULT.name : ''));
+    return { code: code, name: name };
+  }
   var TRANSPORT_LABELS = { '1': 'Судно', '3': 'Поезд', '4': 'Автомобиль / автобус', '5': 'Пешком', '9': 'Автомобиль и пешком' };
   var PURPOSE_LABELS = { '1': 'Конференция / бизнес', '2': 'Визит', '3': 'Туризм / отдых', '4': 'Посещение родственников или друзей', '5': 'Трудоустройство', '6': 'Учёба', '7': 'ПМЖ', '8': 'Возвращение', '9': 'Иное', 'A': 'Обслуживание', 'W': 'Дипломатия / служба', 'G': 'Транзит' };
 
@@ -134,7 +139,8 @@
     if (!isValidDate(e.date)) errs.push('некорректная дата въезда');
     if (!Object.prototype.hasOwnProperty.call(PURPOSE_LABELS, String(e.purpose))) errs.push('некорректная цель въезда');
     if (!Object.prototype.hasOwnProperty.call(TRANSPORT_LABELS, String(e.transport))) errs.push('некорректный способ въезда');
-    if (e.cityCode !== ENTRY_CITY_CODE) errs.push('поддерживается только въезд через Яньбянь (222400)');
+    var ec = entryCity(e);
+    if (!/^\d{6}$/.test(ec.code) || !ec.name) errs.push('не выбран регион (город) въезда');
     if (!e.port || !e.port.value || !e.port.text) errs.push('не выбран КПП въезда');
     if (!s.addrCode || !s.addrName || !s.destCode || !s.destName) errs.push('не выбран адрес пребывания');
     if (!s.addrDetail || !String(s.addrDetail).trim()) errs.push('не указан адрес отеля');
@@ -144,6 +150,15 @@
     }
     if (s.hasInviter !== '0') errs.push('приглашающая сторона: поддерживается только «Нет»');
     if (s.exitDefined !== '0') errs.push('маршрут выезда: поддерживается только «не подтверждён»');
+    var tr = Array.isArray(s.transit) ? s.transit : [];
+    if (tr.length > 3) errs.push('городов транзита больше 3');
+    var seenTr = {};
+    tr.forEach(function (x) {
+      if (!x || !/^\d{6}$/.test(String(x.code || '')) || !x.name) { errs.push('некорректный город транзита'); return; }
+      if (seenTr[x.code]) errs.push('город транзита повторяется');
+      seenTr[x.code] = 1;
+      if (x.code === s.destCode) errs.push('город транзита совпадает с городом назначения');
+    });
     if (!Array.isArray(cfg.travelers) || !cfg.travelers.length) errs.push('нет путешественников');
     else if (cfg.travelers.length > 4) errs.push('слишком много путешественников (максимум 4)');
     else {
@@ -159,6 +174,8 @@
 
   function buildFormData(cfg, t) {
     var e = cfg.entry, s = cfg.stay;
+    var ec = entryCity(e);
+    var tr = Array.isArray(s.transit) ? s.transit : [];
     return {
       idType: '14',
       photo: t.photo,
@@ -169,8 +186,8 @@
       ywm: t.given,
       nation: 'RUS',
       rjjtfsdm: e.transport,
-      rjcsdm: e.cityCode,
-      rjcsmc: ENTRY_CITY_NAME,
+      rjcsdm: ec.code,
+      rjcsmc: ec.name,
       rjkadm: { value: e.port.value, text: e.port.text, enText: e.port.enText || '' },
       lrrgx: '05',
       sfmq: '1',
@@ -185,6 +202,8 @@
       rjrq: e.date,
       mdcsdm: s.destCode,
       mdcsmc: s.destName,
+      jtcs: tr.length ? tr.map(function (x) { return x.code; }).join(';') : undefined,
+      jtcsmc: tr.length ? tr.map(function (x) { return x.name; }).join(';') : undefined,
       zhzzxzqhdm: s.addrCode,
       zhzzxzqhmc: s.addrName,
       zhxxzz: s.addrDetail,
@@ -207,11 +226,19 @@
     add(String(p.birthDate).replace(/-/g, '') === bd && p.sex === t.sex && p.nation === 'RUS' && p.csd === 'RUS', 'Дата рождения, пол и гражданство RUS');
     add(p.email === t.email && p.jwdh === t.phone && ry.email === t.email && ry.jwdh === t.phone, 'Телефон и email');
     add(p.rjjtfsdm === cfg.entry.transport, 'Способ въезда: ' + (TRANSPORT_LABELS[cfg.entry.transport] || cfg.entry.transport));
-    add(p.rjcsdm === ENTRY_CITY_CODE && p.rjcsmc === ENTRY_CITY_NAME, 'Город въезда: ' + ENTRY_CITY_NAME + ' (' + ENTRY_CITY_CODE + ')');
+    var ec = entryCity(cfg.entry);
+    add(p.rjcsdm === ec.code && p.rjcsmc === ec.name, 'Регион въезда: ' + ec.name + ' (' + ec.code + ')');
     add(p.rjkadm === cfg.entry.port.value && p.rjkamc === cfg.entry.port.text && p.rjtddm === cfg.entry.port.value, 'КПП въезда: ' + cfg.entry.port.text + ' (' + cfg.entry.port.value + ')');
     add(p.rjsydm === cfg.entry.purpose, 'Цель въезда: ' + (PURPOSE_LABELS[cfg.entry.purpose] || cfg.entry.purpose));
     add(p.rjrq === rjrq, 'Дата въезда: ' + fmtDateHuman(cfg.entry.date));
     add(p.mdcsdm === cfg.stay.destCode && p.mdcsmc === cfg.stay.destName, 'Город назначения: ' + cfg.stay.destName + ' (' + cfg.stay.destCode + ')');
+    var tr = Array.isArray(cfg.stay.transit) ? cfg.stay.transit : [];
+    if (tr.length) {
+      add(p.jtcs === tr.map(function (x) { return x.code; }).join(';') && p.jtcsmc === tr.map(function (x) { return x.name; }).join(';'),
+        'Города транзита: ' + tr.map(function (x) { return x.name + ' (' + x.code + ')'; }).join(', '));
+    } else {
+      add((p.jtcs == null || p.jtcs === '') && (p.jtcsmc == null || p.jtcsmc === ''), 'Города транзита не указаны');
+    }
     add(p.zhzzxzqhdm === cfg.stay.addrCode && p.zhzzxzqhmc === addrRegion && p.zhxxzz === cfg.stay.addrDetail, 'Адрес: ' + cfg.stay.addrName + ' → ' + addrRegion);
     add(p.zfsfyq === '0' && p.isChuJingInfo === '0', 'Без приглашающей стороны; маршрут выезда не подтверждён');
     add(p.jhcjrq === null && p.jhcjcsdm === null && p.jhcjcsmc === null && p.jhcjjtbc === null && p.jhcjjtfsdm === null &&
@@ -239,6 +266,7 @@
       entryCity: String(p.rjcsmc) + ' (' + p.rjcsdm + ')',
       port: String(p.rjkamc) + ' (' + p.rjkadm + ')',
       dest: String(p.mdcsmc) + ' (' + p.mdcsdm + ')',
+      transit: p.jtcs ? (String(p.jtcsmc || '').split(';').map(function (n, i) { return n + ' (' + String(p.jtcs).split(';')[i] + ')'; }).join(', ')) : '',
       addressCode: p.zhzzxzqhdm,
       addressRegion: p.zhzzxzqhmc,
       addressDetail: p.zhxxzz,
@@ -401,6 +429,7 @@
       kv('Въезд', fmtDateHuman(s.entry) + ' · ' + (PURPOSE_LABELS[s.purpose] || s.purpose) + ' · ' + (TRANSPORT_LABELS[s.transport] || s.transport)) +
       kv('Город и КПП', s.entryCity + ' → ' + s.port) +
       kv('Город назначения', s.dest) +
+      kv('Города транзита', s.transit || '— не указаны') +
       kv('Адрес', s.addressDetail + ' [' + s.addressCode + ' · ' + s.addressRegion + ']') +
       kv('Телефон / email', s.phone + ' · ' + s.email) +
       kv('Фото / подпись', fmtBytes(s.photoBytes) + ' / ' + fmtBytes(s.signatureBytes)) +

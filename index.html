@@ -34,7 +34,8 @@
       <li><b>Проверьте всё в режиме «Проверка без отправки»:</b> откройте сайт NIA, нажмите закладку — форма заполнится, но финальная отправка будет заблокирована, а вы увидите сводку.</li>
       <li><b>В день поездки</b> включите «Боевой режим», откройте сайт NIA и нажмите закладку. Форма заполнится и отправится, на странице появится QR-код. Для второго путешественника — одна кнопка в панели помощника.</li>
     </ol>
-    <p class="small muted">Сайт полностью статический: без аналитики, трекеров и внешних библиотек. Паспортные данные, фото и подписи передаются только на официальный сайт <b>s.nia.gov.cn</b> в момент отправки.</p>
+    <p class="req-legend small"><span class="req-star">*</span> <span class="muted">Поля, отмеченные красной звёздочкой, обязательны — без них NIA не примет карту.</span></p>
+    <p class="small muted">Сайт полностью статический: без аналитики, трекеров и внешних CDN — распознаватель паспорта (Tesseract.js) лежит в папке <code>ocr/</code> этого же сайта. Паспортные данные, фото и подписи передаются только на официальный сайт <b>s.nia.gov.cn</b> в момент отправки.</p>
   </section>
 
   <section class="card" id="secMode">
@@ -67,30 +68,30 @@
       <h2>Въезд в Китай</h2>
     </div>
     <div class="grid grid-3">
-      <label class="field">
+      <label class="field req">
         <span>Дата въезда</span>
         <input type="date" id="entryDate" autocomplete="off">
       </label>
-      <label class="field">
+      <label class="field req">
         <span>Цель въезда</span>
         <select id="entryPurpose"></select>
       </label>
-      <label class="field">
+      <label class="field req">
         <span>Способ въезда</span>
         <select id="entryTransport"></select>
       </label>
     </div>
     <div class="grid grid-2">
-      <label class="field">
-        <span>Город въезда (регион КНР)</span>
+      <label class="field req">
+        <span>Регион (город) въезда в КНР</span>
         <select id="entryCity"></select>
       </label>
-      <label class="field">
+      <label class="field req">
         <span>КПП въезда</span>
         <select id="entryPort"></select>
       </label>
     </div>
-    <p class="hint">Для автобуса Владивосток → Хуньчунь: способ въезда «Автомобиль / автобус», город «Яньбянь-Корейский автономный округ», КПП «Хуньчунь». Безвизовый въезд (правило 720) применяется автоматически.</p>
+    <p class="hint">В списках китайские названия показаны так, как они называются в форме NIA, а в скобках — по-русски и латиницей (пиньинь). Регион въезда можно выбрать любой из списка; по умолчанию стоит наш — «Яньбянь-Корейский автономный округ» (Хуньчунь). Для автобуса Владивосток → Хуньчунь: способ въезда «Автомобиль / автобус», КПП «Хуньчунь». Безвизовый въезд для граждан РФ (правило 720, sblxdm=11) применяется автоматически — виза не нужна.</p>
   </section>
 
   <section class="card" id="secStay">
@@ -99,31 +100,46 @@
       <h2>Пребывание в Китае</h2>
     </div>
     <div class="grid grid-2">
-      <label class="field">
+      <label class="field req">
         <span>Провинция (первый адрес пребывания)</span>
         <select id="stayProvince"></select>
       </label>
-      <label class="field">
-        <span>Город (адрес пребывания и город назначения)</span>
+      <label class="field req">
+        <span>Город назначения (где вы остаётесь дольше всего) — в скобках русское и латинское название</span>
         <select id="stayCity"></select>
       </label>
     </div>
-    <label class="field">
+    <label class="field req">
       <span>Полный адрес отеля (латиницей или иероглифами)</span>
       <textarea id="addrDetail" rows="2" spellcheck="false" placeholder="Room …, Street …, District, City, Province, China"></textarea>
     </label>
+    <div class="grid grid-3 top-gap">
+      <label class="field">
+        <span>Город транзита / переезда 1 (в Китае)</span>
+        <select id="transit1" aria-label="Город транзита 1"></select>
+      </label>
+      <label class="field">
+        <span>Город транзита / переезда 2</span>
+        <select id="transit2" aria-label="Город транзита 2"></select>
+      </label>
+      <label class="field">
+        <span>Город транзита / переезда 3</span>
+        <select id="transit3" aria-label="Город транзита 3"></select>
+      </label>
+    </div>
+    <p class="hint">Если поездка проходит через несколько городов, укажите здесь остальные города (до 3, необязательно) — они заполнятся в NIA в поле «Города транзита в Китае» (在华经停城市, <code>jtcs</code>). Город назначения выше — тот, где вы остаётесь дольше всего. Если город один — оставьте «— нет —».</p>
     <div class="row-between">
       <span class="hint">Город назначения: <b id="destPreview">—</b>. Допустимы латиница, цифры, пробелы и иероглифы (кириллица не пройдёт). Лимит NIA — 100 байт.</span>
       <span class="counter" id="addrBytes">0 / 100</span>
     </div>
     <div class="grid grid-2 top-gap">
-      <label class="field">
+      <label class="field req">
         <span>Приглашающая сторона / принимающее лицо</span>
         <select id="hasInviter">
           <option value="0">Нет — останавливаемся в отеле</option>
         </select>
       </label>
-      <label class="field">
+      <label class="field req">
         <span>Маршрут выезда подтверждён?</span>
         <select id="exitDefined">
           <option value="0">Нет — маршрут выезда пока не подтверждён</option>
@@ -138,7 +154,7 @@
       <span class="num">4</span>
       <h2>Путешественники</h2>
     </div>
-    <p class="hint">Данные вводите строго как в загранпаспорте: фамилия и имя — латиницей заглавными буквами, номер документа — только цифры (без серии и пробелов). Подпись рисуется один раз для каждого путешественника.</p>
+    <p class="hint">Данные вводите строго как в загранпаспорте: фамилия и имя — латиницей заглавными буквами, номер документа — только цифры (без серии и пробелов). При загрузке фото страницы паспорта откроется редактор: выберите сторону разворота, при необходимости поправьте рамку — фамилия, имя, пол, дата рождения и номер документа распознаются автоматически и подставляются в карточку. Подпись рисуется один раз для каждого путешественника.</p>
     <div id="travelers"></div>
     <div class="add-row">
       <button type="button" class="btn btn-ghost" id="addTravelerBtn">+ Добавить путешественника</button>
@@ -191,9 +207,62 @@
   </div>
 </footer>
 
+<div id="photoModal" class="modal" hidden>
+  <div class="modal-backdrop" data-act="cancelPhoto"></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="photoModalTitle">
+    <div class="modal-head">
+      <div class="modal-title">
+        <b id="photoModalTitle">Фото паспорта</b>
+        <span id="photoModalSub" class="modal-sub"></span>
+      </div>
+      <button type="button" class="btn-icon modal-x" data-act="cancelPhoto" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="pe-toolbar">
+        <div class="pe-group" role="group" aria-label="Сторона разворота">
+          <button type="button" class="btn btn-small" data-side="left">Левая страница</button>
+          <button type="button" class="btn btn-small" data-side="right">Правая страница</button>
+          <button type="button" class="btn btn-small" data-side="full">Весь разворот</button>
+        </div>
+        <div class="pe-group">
+          <button type="button" class="btn btn-small" data-act="rotateCCW" title="Повернуть против часовой стрелки" aria-label="Повернуть против часовой стрелки">↺</button>
+          <button type="button" class="btn btn-small" data-act="rotateCW" title="Повернуть по часовой стрелке" aria-label="Повернуть по часовой стрелке">↻</button>
+          <button type="button" class="btn btn-small btn-ghost" data-act="resetCrop">Сбросить рамку</button>
+        </div>
+      </div>
+      <div class="pe-stage" id="peStage">
+        <div class="pe-canvas-wrap" id="peWrap">
+          <canvas id="peCanvas"></canvas>
+          <div class="pe-crop" id="peCrop" hidden>
+            <span class="pe-handle pe-nw" data-h="nw"></span>
+            <span class="pe-handle pe-ne" data-h="ne"></span>
+            <span class="pe-handle pe-sw" data-h="sw"></span>
+            <span class="pe-handle pe-se" data-h="se"></span>
+            <span class="pe-crop-label">Фото и распознавание</span>
+          </div>
+        </div>
+      </div>
+      <p class="hint pe-tip">Выберите сторону разворота (или подвиньте рамку): в рамку попадёт фото для NIA и область для распознавания. Можно тянуть за углы, двигать рамку и рисовать новую на пустом месте. Фото автоматически сжимается до 100 КБ (JPEG).</p>
+      <div class="pe-ocr">
+        <div class="pe-ocr-head">
+          <b>Распознавание паспорта</b>
+          <span id="peOcrStatus" class="pe-status" role="status" aria-live="polite"></span>
+        </div>
+        <div id="peOcrResult" class="pe-result" hidden></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-act="cancelPhoto">Отмена</button>
+      <button type="button" class="btn" data-act="recognizePhoto" id="peRecognizeBtn">Распознать паспорт</button>
+      <button type="button" class="btn btn-primary" data-act="applyPhoto" id="peApplyBtn">Применить фото</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="regions.js"></script>
+<script src="passport.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
