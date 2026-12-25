@@ -34,6 +34,62 @@
     { value: '9', label: 'Автомобиль и пешком' }
   ];
 
+  // Popular border crossings used by travellers from Primorye and Khabarovsk.
+  // entryCity/port/transport are NIA codes; stayProvince/stayCity are the NIA province and
+  // prefecture-level city suggested by the quick buttons next to the stay/transit selects
+  // (county-level cities such as Suifenhe or Hunchun belong to a prefecture in the NIA list).
+  var DEFAULT_SUGGESTION_ID = 'kraskino';
+  var ROUTE_PRESETS = [
+    {
+      id: 'kraskino', group: 'Приморье', from: 'Краскино', to: 'Хуньчунь',
+      entryCity: '222400', port: '438', transport: '4',
+      stayProvince: '220000', stayCity: '222400', stayLabel: 'Хуньчунь', provLabel: 'Цзилинь',
+      hint: 'Хуньчунь — в списке NIA Яньбянь-Корейский автономный округ (延边朝鲜族自治州, 222400)'
+    },
+    {
+      id: 'pogranichny', group: 'Приморье', from: 'Пограничный', to: 'Суйфэньхэ',
+      entryCity: '231000', port: '411', transport: '4',
+      stayProvince: '230000', stayCity: '231000', stayLabel: 'Суйфэньхэ', provLabel: 'Хэйлунцзян',
+      hint: 'Суйфэньхэ — в списке NIA городской округ Муданьцзян (牡丹江市, 231000)'
+    },
+    {
+      id: 'poltavka', group: 'Приморье', from: 'Полтавка', to: 'Дуннин',
+      entryCity: '231000', port: '436', transport: '4',
+      stayProvince: '230000', stayCity: '231000', stayLabel: 'Дуннин', provLabel: 'Хэйлунцзян',
+      hint: 'Дуннин — в списке NIA городской округ Муданьцзян (牡丹江市, 231000)'
+    },
+    {
+      id: 'turiyrog', group: 'Приморье', from: 'Турий Рог', to: 'Мишань',
+      entryCity: '230300', port: '433', transport: '4',
+      stayProvince: '230000', stayCity: '230300', stayLabel: 'Мишань', provLabel: 'Хэйлунцзян',
+      hint: 'Мишань — в списке NIA городской округ Цзиси (鸡西市, 230300)'
+    },
+    {
+      id: 'khab-fuyuan', group: 'Хабаровск', from: 'Хабаровск', to: 'Фуюань',
+      entryCity: '230800', port: '434', transport: '4',
+      stayProvince: '230000', stayCity: '230800', stayLabel: 'Фуюань', provLabel: 'Хэйлунцзян',
+      hint: 'Фуюань — в списке NIA городской округ Цзямусы (佳木斯市, 230800)'
+    },
+    {
+      id: 'khab-tongjiang', group: 'Хабаровск', from: 'Хабаровск', to: 'Тунцзян',
+      entryCity: '230800', port: '410', transport: '4',
+      stayProvince: '230000', stayCity: '230800', stayLabel: 'Тунцзян', provLabel: 'Хэйлунцзян',
+      hint: 'Тунцзян — в списке NIA городской округ Цзямусы (佳木斯市, 230800)'
+    },
+    {
+      id: 'pokrovka', group: 'Хабаровск', from: 'Покровка', to: 'Жаохэ',
+      entryCity: '230500', port: '430', transport: '4',
+      stayProvince: '230000', stayCity: '230500', stayLabel: 'Жаохэ', provLabel: 'Хэйлунцзян',
+      hint: 'Жаохэ — в списке NIA городской округ Шуанъяшань (双鸭山市, 230500)'
+    },
+    {
+      id: 'blag-heihe', group: 'Ещё популярные', from: 'Благовещенск', to: 'Хэйхэ',
+      entryCity: '231100', port: '412', transport: '4',
+      stayProvince: '230000', stayCity: '231100', stayLabel: 'Хэйхэ', provLabel: 'Хэйлунцзян',
+      hint: 'Хэйхэ — городской округ Хэйхэ (黑河市, 231100)'
+    }
+  ];
+
   var REGIONS = window.NIA_REGIONS || { provinces: [], ports: [] };
   var LIVE_CONFIRM = 'Включить БОЕВОЙ РЕЖИМ?\n\nПри нажатии закладки на сайте NIA данные будут РЕАЛЬНО отправлены в NIA и появится QR-код.\n\nВключайте этот режим только в день поездки, когда готовы отправить карту.';
 
@@ -129,6 +185,32 @@
     }
     return null;
   }
+  function routeById(id) {
+    for (var i = 0; i < ROUTE_PRESETS.length; i++) if (ROUTE_PRESETS[i].id === String(id)) return ROUTE_PRESETS[i];
+    return null;
+  }
+  function routeLabel(p) { return p ? p.from + ' → ' + p.to : ''; }
+  function routeMatches(preset, entry) {
+    return !!(preset && entry && preset.entryCity === String(entry.cityCode) &&
+      entry.port && preset.port === String(entry.port.value));
+  }
+  function detectRoute(entry) {
+    for (var i = 0; i < ROUTE_PRESETS.length; i++) {
+      if (routeMatches(ROUTE_PRESETS[i], entry)) return ROUTE_PRESETS[i].id;
+    }
+    return 'other';
+  }
+  // NIA port list depends on the selected entry region and transport; keep the full list as fallback
+  // for regions whose ports are not stored in regions.js.
+  function portsForEntry(cityCode, transport) {
+    cityCode = String(cityCode || '');
+    transport = String(transport || '');
+    var ofCity = REGIONS.ports.filter(function (p) { return !p.city || p.city === cityCode; });
+    var typed = ofCity.filter(function (p) { return !p.types || !p.types.length || p.types.indexOf(transport) >= 0; });
+    if (typed.length) return typed;
+    if (ofCity.length) return ofCity;
+    return REGIONS.ports.slice();
+  }
 
   function toast(text, kind) {
     var el = $('toast');
@@ -159,7 +241,7 @@
       version: 1,
       mode: 'dry',
       entry: {
-        date: '', purpose: '3', transport: '4',
+        date: '', purpose: '3', transport: '4', route: DEFAULT_SUGGESTION_ID,
         cityCode: ENTRY_CITY.code, cityName: ENTRY_CITY.name, cityRu: ENTRY_CITY.ru, cityEn: ENTRY_CITY.en,
         port: { value: port.value, text: port.text, ru: port.ru || '', enText: port.enText || '' }
       },
@@ -238,8 +320,14 @@
       transport: TRANSPORTS.some(function (p) { return p.value === String(re.transport); }) ? String(re.transport) : '4',
       cityCode: ec.code,
       cityName: ec.name, cityRu: ec.ru, cityEn: ec.en,
-      port: portFromConfig(re.port) || def.entry.port
+      port: portFromConfig(re.port) || def.entry.port,
+      route: 'other'
     };
+    // Keep an explicit manual choice («Другое»); otherwise restore the preset by its id or detect
+    // the matching border crossing from the selected entry region + port.
+    if (re.route === 'other') c.entry.route = 'other';
+    else if (routeById(re.route) && routeMatches(routeById(re.route), c.entry)) c.entry.route = String(re.route);
+    else c.entry.route = detectRoute(c.entry);
 
     c.stay = {
       provinceCode: String(rs.provinceCode == null ? def.stay.provinceCode : rs.provinceCode),
@@ -316,6 +404,9 @@
     if (!TRANSPORTS.some(function (p) { return p.value === c.entry.transport; })) g.push('Выберите способ въезда');
     if (!entryCityByCode(c.entry.cityCode)) g.push('Выберите регион въезда');
     if (!portKnown(c.entry.port && c.entry.port.value)) g.push('Выберите КПП въезда');
+    else if (!portsForEntry(c.entry.cityCode, c.entry.transport).some(function (p) { return p.value === c.entry.port.value; })) {
+      g.push('КПП въезда не подходит к выбранному региону или способу въезда — выберите КПП из списка');
+    }
     if (!c.stay || !c.stay.addrCode || !c.stay.addrName || !c.stay.destCode || !c.stay.destName) g.push('Выберите адрес пребывания');
     var tr = (c.stay && Array.isArray(c.stay.transit)) ? c.stay.transit : [];
     if (tr.length > 3) g.push('Городов транзита может быть не больше 3');
@@ -353,9 +444,6 @@
         return '<option value="' + esc(o.code) + '">' + esc(placeLabel(o)) + '</option>';
       }).join('') + '</optgroup>';
     }).join('');
-    $('entryPort').innerHTML = REGIONS.ports.map(function (p) {
-      return '<option value="' + esc(p.value) + '">' + esc(p.text + ' (' + p.ru + ' · ' + p.enText + ') · код ' + p.value) + '</option>';
-    }).join('');
     $('stayProvince').innerHTML = REGIONS.provinces.map(function (p) {
       return '<option value="' + esc(p.code) + '">' + esc(placeLabel(p)) + '</option>';
     }).join('');
@@ -385,12 +473,27 @@
     }
   }
 
+  // The port dropdown mirrors NIA: only checkpoints of the selected entry region for the selected
+  // transport are shown. If the stored port does not fit, the first suitable port is selected.
+  function renderEntryPorts() {
+    var allowed = portsForEntry(cfg.entry.cityCode, cfg.entry.transport);
+    var cur = cfg.entry.port && cfg.entry.port.value;
+    var keep = allowed.filter(function (p) { return p.value === cur; })[0] || allowed[0] || null;
+    if (keep) {
+      cfg.entry.port = { value: keep.value, text: keep.text, ru: keep.ru || '', enText: keep.enText || '' };
+    }
+    $('entryPort').innerHTML = allowed.map(function (p) {
+      return '<option value="' + esc(p.value) + '">' + esc(p.text + ' (' + p.ru + ' · ' + p.enText + ') · код ' + p.value) + '</option>';
+    }).join('');
+    $('entryPort').value = keep ? keep.value : '';
+  }
+
   function renderEntry() {
     $('entryDate').value = cfg.entry.date;
     $('entryPurpose').value = cfg.entry.purpose;
     $('entryTransport').value = cfg.entry.transport;
     $('entryCity').value = cfg.entry.cityCode;
-    $('entryPort').value = cfg.entry.port.value;
+    renderEntryPorts();
   }
 
   function renderStayCities() {
@@ -798,13 +901,78 @@
     el.textContent = (live ? 'Боевой режим' : 'Проверка без отправки') + (lastSaved ? ' · сохранено ' + pad2(lastSaved.getHours()) + ':' + pad2(lastSaved.getMinutes()) + ':' + pad2(lastSaved.getSeconds()) : '');
   }
 
+  // Top entry-route chooser and contextual quick-button suggestions.
+  function renderRoutes() {
+    var host = $('routeButtons');
+    if (!host) return;
+    var groups = [];
+    ROUTE_PRESETS.forEach(function (p) {
+      var g = groups.filter(function (x) { return x.name === p.group; })[0];
+      if (!g) { g = { name: p.group, items: [] }; groups.push(g); }
+      g.items.push(p);
+    });
+    function routeBtn(p) {
+      var active = cfg.entry.route === p.id;
+      return '<button type="button" class="route-btn' + (active ? ' active' : '') + '" data-route="' + esc(p.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+        '<span class="route-from">' + esc(p.from) + '</span><span class="route-arrow" aria-hidden="true">→</span><span class="route-to">' + esc(p.to) + '</span></button>';
+    }
+    var html = groups.map(function (g) {
+      return '<div class="route-group"><div class="route-group-title">' + esc(g.name) + '</div><div class="route-btns">' +
+        g.items.map(routeBtn).join('') + '</div></div>';
+    }).join('');
+    var otherActive = cfg.entry.route === 'other';
+    html += '<div class="route-group"><div class="route-btns"><button type="button" class="route-btn route-btn-other' + (otherActive ? ' active' : '') +
+      '" data-route="other" aria-pressed="' + (otherActive ? 'true' : 'false') + '"><span class="route-to">Другое</span> <span class="route-sub">заполню вручную</span></button></div></div>';
+    host.innerHTML = html;
+
+    var note = $('routeNote');
+    if (!note) return;
+    var preset = routeById(cfg.entry.route);
+    if (!preset) {
+      note.innerHTML = '<b>Ручной выбор.</b> Укажите регион (город) и КПП въезда в разделе 2. Кнопки-подсказки у списков ниже остаются стандартными: «Хуньчунь» и «Цзилинь».';
+      return;
+    }
+    var ec = entryCityByCode(preset.entryCity) || ENTRY_CITY;
+    var port = portKnown(preset.port);
+    var portText = port ? port.text + ' (' + port.ru + ' · ' + port.enText + ') · код ' + port.value : preset.port;
+    note.innerHTML = '<b>' + esc(routeLabel(preset)) + '.</b> Регион въезда: ' + esc(placeLabel(ec)) + '; КПП: ' + esc(portText) +
+      '. Подсказки у списков ниже: провинция «' + esc(preset.provLabel) + '», город «' + esc(preset.stayLabel) + '» — ' + esc(preset.hint) + '.';
+  }
+
+  function activeSuggestion() {
+    return routeById(cfg.entry.route) || routeById(DEFAULT_SUGGESTION_ID);
+  }
+
+  function syncQuickButtons() {
+    var s = activeSuggestion();
+    var ec = entryCityByCode(s.entryCity) || ENTRY_CITY;
+    var port = portKnown(s.port);
+    var prov = provinceByCode(s.stayProvince);
+    function set(id, text, title) {
+      var el = $(id);
+      if (!el) return;
+      el.textContent = text;
+      el.title = title;
+    }
+    set('qEntryCity', s.stayLabel, 'Регион въезда: ' + placeLabel(ec) + ' (код ' + ec.code + ')');
+    set('qEntryPort', s.stayLabel, port ? 'КПП въезда: ' + port.text + ' (' + port.ru + ' · ' + port.enText + ') · код ' + port.value : 'КПП въезда');
+    set('qStayProvince', s.provLabel, prov ? 'Провинция: ' + placeLabel(prov) + ' (код ' + prov.code + ')' : 'Провинция');
+    var prefix = routeById(cfg.entry.route) ? 'Рекомендуем: ' : 'Стандартная подсказка: ';
+    set('qStayCity', s.stayLabel, 'Город назначения — ' + prefix + s.hint);
+    set('qTransit1', s.stayLabel, 'Город транзита — ' + prefix + s.hint);
+    set('qTransit2', s.stayLabel, 'Город транзита — ' + prefix + s.hint);
+    set('qTransit3', s.stayLabel, 'Город транзита — ' + prefix + s.hint);
+  }
+
   function syncControls() {
     renderMode();
+    renderRoutes();
     renderEntry();
     renderStay();
     renderTravelers();
     renderChecklist();
     updateSavePill();
+    syncQuickButtons();
     $('addTravelerBtn').disabled = cfg.travelers.length >= MAX_TRAVELERS;
   }
 
@@ -1362,30 +1530,63 @@
     }
   }
 
-  // ---------------------------------------------------------------- quick pick buttons (province / cities)
+  // ---------------------------------------------------------------- entry routes and quick pick buttons
 
-  var HUNCHUN_TOAST = 'Хуньчунь / Яньбянь-Корейский автономный округ — в списке NIA: 延边朝鲜族自治州 (222400)';
-
-  function quickEntryCity(code) {
+  function setEntryCity(code) {
     var ec = entryCityByCode(code) || ENTRY_CITY;
     cfg.entry.cityCode = ec.code;
     cfg.entry.cityName = ec.name;
     cfg.entry.cityRu = ec.ru;
     cfg.entry.cityEn = ec.en;
     $('entryCity').value = ec.code;
-    refreshLight();
-    scheduleSave();
-    toast('Регион въезда: ' + placeLabel(ec), 'ok');
+    renderEntryPorts();
   }
-  function quickEntryPort(code) {
+  function setEntryPort(code) {
     var p = portKnown(code);
-    if (!p) return;
+    if (!p) return false;
     cfg.entry.port = { value: p.value, text: p.text, ru: p.ru || '', enText: p.enText };
     $('entryPort').value = p.value;
+    return true;
+  }
+  function syncRouteFromEntry() {
+    cfg.entry.route = detectRoute(cfg.entry);
+    renderRoutes();
+    syncQuickButtons();
+  }
+  function applyEntryPreset(preset) {
+    if (!preset) return;
+    var ec = entryCityByCode(preset.entryCity) || ENTRY_CITY;
+    cfg.entry.transport = preset.transport;
+    cfg.entry.cityCode = ec.code;
+    cfg.entry.cityName = ec.name;
+    cfg.entry.cityRu = ec.ru;
+    cfg.entry.cityEn = ec.en;
+    $('entryTransport').value = preset.transport;
+    $('entryCity').value = ec.code;
+    setEntryPort(preset.port);
+    renderEntryPorts();
+    cfg.entry.route = preset.id;
+    renderRoutes();
+    syncQuickButtons();
+  }
+  function applyRoute(id) {
+    if (id === 'other') {
+      cfg.entry.route = 'other';
+      renderRoutes();
+      syncQuickButtons();
+      refreshLight();
+      scheduleSave();
+      toast('Ручной выбор: укажите регион и КПП въезда в разделе 2.', '');
+      return;
+    }
+    var preset = routeById(id);
+    if (!preset) return;
+    applyEntryPreset(preset);
     refreshLight();
     scheduleSave();
-    toast('КПП въезда: ' + p.text + ' (' + (p.ru || p.enText) + ') · код ' + p.value, 'ok');
+    toast(routeLabel(preset) + ': регион и КПП въезда подставлены. Ниже нажмите «' + preset.provLabel + '» у провинции и «' + preset.stayLabel + '» у города, чтобы подставить место пребывания.', 'ok');
   }
+
   function quickStayProvince(code) {
     var prov = provinceByCode(code);
     if (!prov) return;
@@ -1415,6 +1616,15 @@
     refreshLight();
     scheduleSave();
   }
+  function applyStaySuggestion(s) {
+    quickStayCity(s.stayProvince, s.stayCity);
+    // The destination city must not repeat in transit — remove the duplicate automatically.
+    cfg.stay.transit = normalizeTransit((cfg.stay.transit || []).filter(function (x) { return x && x.code !== s.stayCity; }));
+    renderTransit();
+    refreshLight();
+    scheduleSave();
+    toast('Город назначения: ' + s.hint, 'ok');
+  }
   function quickTransitSlot(slotIndex, code) {
     var ids = ['transit1', 'transit2', 'transit3'];
     var sel = $(ids[slotIndex]);
@@ -1427,24 +1637,38 @@
     scheduleSave();
   }
   function applyQuick(action) {
-    if (action === 'entryYanbian') quickEntryCity('222400');
-    else if (action === 'entryHunchun') quickEntryPort('438');
-    else if (action === 'stayJilin') quickStayProvince('220000');
-    else if (action === 'stayHunchun') {
-      quickStayCity('220000', '222400');
-      // The destination city must not repeat in transit — remove the duplicate automatically.
-      cfg.stay.transit = normalizeTransit((cfg.stay.transit || []).filter(function (x) { return x && x.code !== '222400'; }));
-      renderTransit();
+    var s = activeSuggestion();
+    if (action === 'entryCity' || action === 'entryPort') {
+      // Both quick buttons next to the entry selects apply the suggested crossing as a whole
+      // (region + port + transport), including the default Hunchun suggestion in manual mode.
+      applyEntryPreset(s);
       refreshLight();
       scheduleSave();
-      toast('Город назначения: ' + HUNCHUN_TOAST, 'ok');
-    } else if (action === 'transit1Hunchun') { quickTransitSlot(0, '222400'); toast(HUNCHUN_TOAST, 'ok'); }
-    else if (action === 'transit2Hunchun') { quickTransitSlot(1, '222400'); toast(HUNCHUN_TOAST, 'ok'); }
-    else if (action === 'transit3Hunchun') { quickTransitSlot(2, '222400'); toast(HUNCHUN_TOAST, 'ok'); }
+      var ec = entryCityByCode(s.entryCity) || ENTRY_CITY;
+      var p = portKnown(s.port);
+      toast('Въезд: ' + placeLabel(ec) + '; КПП ' + (p ? p.ru + ' (' + p.value + ')' : s.port), 'ok');
+    } else if (action === 'stayProvince') {
+      quickStayProvince(s.stayProvince);
+    } else if (action === 'stayCity') {
+      applyStaySuggestion(s);
+    } else if (action === 'transit1' || action === 'transit2' || action === 'transit3') {
+      if (cfg.stay.destCode === s.stayCity) {
+        toast('Город «' + s.stayLabel + '» уже выбран городом назначения. В транзит добавьте другой город.', 'err');
+      } else {
+        quickTransitSlot(+action.slice(7) - 1, s.stayCity);
+        toast(s.hint, 'ok');
+      }
+    }
   }
 
   function bindEvents() {
     document.addEventListener('click', function (ev) {
+      var routeBtn = ev.target.closest ? ev.target.closest('[data-route]') : null;
+      if (routeBtn) {
+        ev.preventDefault();
+        applyRoute(routeBtn.getAttribute('data-route'));
+        return;
+      }
       var btn = ev.target.closest ? ev.target.closest('[data-quick]') : null;
       if (!btn) return;
       ev.preventDefault();
@@ -1455,19 +1679,25 @@
 
     $('entryDate').addEventListener('input', function () { cfg.entry.date = this.value; refreshLight(); scheduleSave(); });
     $('entryPurpose').addEventListener('change', function () { cfg.entry.purpose = this.value; refreshLight(); scheduleSave(); });
-    $('entryTransport').addEventListener('change', function () { cfg.entry.transport = this.value; refreshLight(); scheduleSave(); });
+    $('entryTransport').addEventListener('change', function () {
+      cfg.entry.transport = this.value;
+      renderEntryPorts();
+      syncRouteFromEntry();
+      refreshLight();
+      scheduleSave();
+    });
     $('entryCity').addEventListener('change', function () {
-      var ec = entryCityByCode(this.value) || ENTRY_CITY;
-      cfg.entry.cityCode = ec.code;
-      cfg.entry.cityName = ec.name;
-      cfg.entry.cityRu = ec.ru;
-      cfg.entry.cityEn = ec.en;
-      refreshLight(); scheduleSave();
+      setEntryCity(this.value);
+      syncRouteFromEntry();
+      refreshLight();
+      scheduleSave();
     });
     $('entryPort').addEventListener('change', function () {
       var p = portKnown(this.value);
       if (p) cfg.entry.port = { value: p.value, text: p.text, ru: p.ru || '', enText: p.enText };
-      refreshLight(); scheduleSave();
+      syncRouteFromEntry();
+      refreshLight();
+      scheduleSave();
     });
 
     $('stayProvince').addEventListener('change', function () {
@@ -1648,7 +1878,12 @@
   function init() {
     if (window.NiaPassport) NiaPassport.setBase(pageBase() + 'ocr/');
     buildStaticSelects();
-    cfg = normalizeConfig(loadStored() || {});
+    var stored = loadStored();
+    cfg = normalizeConfig(stored || {});
+    if (stored) {
+      // Keep the stored copy in sync with the normalized model (e.g. detected entry route / port).
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) { /* ignore quota */ }
+    }
     bindEvents();
     updateBookmarklet();
     syncControls();

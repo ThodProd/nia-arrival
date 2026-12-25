@@ -26,6 +26,16 @@
 </header>
 
 <main class="wrap">
+  <section class="card route-card" id="secRoute" aria-labelledby="routeTitle">
+    <div class="card-head">
+      <span class="num" aria-hidden="true">0</span>
+      <h2 id="routeTitle">Откуда вы заезжаете в Китай?</h2>
+    </div>
+    <p class="hint route-lead">Выберите популярный погранпереход из Приморья или Хабаровска — регион и КПП въезда подставятся сразу, а кнопки-подсказки у списков ниже предложат нужный город и провинцию. Если вашего перехода в списке нет — нажмите «Другое» и заполните всё вручную.</p>
+    <div id="routeButtons" class="route-groups" role="group" aria-label="Популярные погранпереходы"></div>
+    <p class="route-note" id="routeNote" role="status" aria-live="polite"></p>
+  </section>
+
   <section class="card intro">
     <h2>Как это работает</h2>
     <ol class="how">
@@ -86,14 +96,14 @@
         <span>Регион (город) въезда в КНР</span>
         <div class="quick-row">
           <select id="entryCity"></select>
-          <button type="button" class="quick-btn" data-quick="entryYanbian" title="Наш регион въезда: Хуньчунь / Яньбянь-Корейский автономный округ, код 222400">Хуньчунь</button>
+          <button type="button" class="quick-btn" id="qEntryCity" data-quick="entryCity" title="Подставить регион въезда">Хуньчунь</button>
         </div>
       </label>
       <label class="field req">
         <span>КПП въезда</span>
         <div class="quick-row">
           <select id="entryPort"></select>
-          <button type="button" class="quick-btn" data-quick="entryHunchun" title="КПП Хуньчунь (珲春), код 438">Хуньчунь</button>
+          <button type="button" class="quick-btn" id="qEntryPort" data-quick="entryPort" title="Подставить КПП въезда">Хуньчунь</button>
         </div>
       </label>
     </div>
@@ -110,14 +120,14 @@
         <span>Провинция (первый адрес пребывания)</span>
         <div class="quick-row">
           <select id="stayProvince"></select>
-          <button type="button" class="quick-btn" data-quick="stayJilin" title="Наша северная провинция — Цзилинь / Гирин (Jilin), код 220000">Цзилинь</button>
+          <button type="button" class="quick-btn" id="qStayProvince" data-quick="stayProvince" title="Подставить провинцию">Цзилинь</button>
         </div>
       </label>
       <label class="field req">
         <span>Город назначения (где вы остаётесь дольше всего) — в скобках русское и латинское название</span>
         <div class="quick-row">
           <select id="stayCity"></select>
-          <button type="button" class="quick-btn" data-quick="stayHunchun" title="Хуньчунь — в Яньбянь-Корейском автономном округе (в списке NIA: 延边朝鲜族自治州, 222400)">Хуньчунь</button>
+          <button type="button" class="quick-btn" id="qStayCity" data-quick="stayCity" title="Подставить город назначения">Хуньчунь</button>
         </div>
       </label>
     </div>
@@ -125,26 +135,27 @@
       <span>Полный адрес отеля (латиницей или иероглифами)</span>
       <textarea id="addrDetail" rows="2" spellcheck="false" placeholder="Room …, Street …, District, City, Province, China"></textarea>
     </label>
+    <p class="address-hint"><b>Только один отель в одном городе.</b> Не перечисляйте в адресе другие города и отели, даже если планируете провести в них примерно половину поездки: для NIA нужен один адрес пребывания — отель в городе назначения выше. Остальные города, где вы останавливаетесь, укажите в «Городах транзита / переезда» ниже.</p>
     <div class="grid grid-3 top-gap">
       <label class="field">
         <span>Город транзита / переезда 1 (в Китае)</span>
         <div class="quick-row">
           <select id="transit1" aria-label="Город транзита 1"></select>
-          <button type="button" class="quick-btn" data-quick="transit1Hunchun" title="Хуньчунь — в Яньбянь-Корейском автономном округе (в списке NIA: 延边朝鲜族自治州, 222400)">Хуньчунь</button>
+          <button type="button" class="quick-btn" id="qTransit1" data-quick="transit1" title="Подставить город транзита">Хуньчунь</button>
         </div>
       </label>
       <label class="field">
         <span>Город транзита / переезда 2</span>
         <div class="quick-row">
           <select id="transit2" aria-label="Город транзита 2"></select>
-          <button type="button" class="quick-btn" data-quick="transit2Hunchun" title="Хуньчунь — в Яньбянь-Корейском автономном округе (в списке NIA: 延边朝鲜族自治州, 222400)">Хуньчунь</button>
+          <button type="button" class="quick-btn" id="qTransit2" data-quick="transit2" title="Подставить город транзита">Хуньчунь</button>
         </div>
       </label>
       <label class="field">
         <span>Город транзита / переезда 3</span>
         <div class="quick-row">
           <select id="transit3" aria-label="Город транзита 3"></select>
-          <button type="button" class="quick-btn" data-quick="transit3Hunchun" title="Хуньчунь — в Яньбянь-Корейском автономном округе (в списке NIA: 延边朝鲜族自治州, 222400)">Хуньчунь</button>
+          <button type="button" class="quick-btn" id="qTransit3" data-quick="transit3" title="Подставить город транзита">Хуньчунь</button>
         </div>
       </label>
     </div>
@@ -224,6 +235,13 @@
 
 <footer class="footer">
   <div class="wrap">
+    <div class="tip-box">
+      <div class="tip-text">
+        <b>Помощник бесплатный — без рекламы, подписок и аналитики.</b>
+        <span>Если он пригодился и сэкономил вам время, можете отправить чаевые на поддержку проекта: на кофе автору и развитие помощника.</span>
+      </div>
+      <a class="btn tip-btn" href="https://pay.cloudtips.ru/p/5b1f71f4" target="_blank" rel="noopener noreferrer">💛 Чаевые на поддержку</a>
+    </div>
     <p>Частный помощник для заполнения въездной карты КНР. Не является официальным сайтом NIA. Актуальность правил и полей проверяйте на s.nia.gov.cn.</p>
   </div>
 </footer>

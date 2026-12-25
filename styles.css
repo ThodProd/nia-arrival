@@ -80,6 +80,48 @@ main { padding-top: 22px; padding-bottom: 30px; }
 }
 .note.note-live { background: var(--err-bg); color: #991b1b; }
 
+/* Top block: popular entry routes (Primorye / Khabarovsk). */
+.route-card { border-color: #bfdbfe; background: linear-gradient(180deg, #f7faff 0%, #ffffff 75%); }
+.route-lead { margin: -4px 0 12px; }
+.route-groups { display: flex; flex-direction: column; gap: 10px; }
+.route-group { display: flex; flex-direction: column; gap: 6px; }
+.route-group-title {
+  font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--muted);
+}
+.route-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.route-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 8px 13px;
+  border-radius: 999px; border: 1.5px solid #cbd5e1; background: #fff; color: #1e293b;
+  font: inherit; font-size: 13.5px; line-height: 1.15; white-space: nowrap; cursor: pointer;
+  touch-action: manipulation; transition: border-color .15s, background .15s, color .15s, box-shadow .15s;
+}
+.route-btn:hover { border-color: #93c5fd; background: #eff6ff; }
+.route-btn .route-from { font-weight: 600; opacity: .86; }
+.route-btn .route-to { font-weight: 700; }
+.route-btn .route-arrow { opacity: .55; }
+.route-btn.active {
+  background: var(--brand); border-color: var(--brand); color: #fff;
+  box-shadow: 0 4px 12px rgba(29, 78, 216, .25);
+}
+.route-btn.active .route-from { opacity: .92; }
+.route-btn-other { border-style: dashed; color: #475569; }
+.route-btn-other .route-sub { font-weight: 500; opacity: .78; font-size: 12px; }
+.route-btn-other.active {
+  border-style: solid; background: #475569; border-color: #475569; color: #fff;
+  box-shadow: 0 4px 12px rgba(71, 85, 105, .25);
+}
+.route-btn:focus-visible, .quick-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.route-note {
+  margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--brand-soft);
+  color: #1e3a8a; font-size: 13px; line-height: 1.45;
+}
+.address-hint {
+  margin: 8px 0 0; padding: 9px 12px; border-left: 3px solid #60a5fa; border-radius: 0 8px 8px 0;
+  background: #f5f8ff; color: #334155; font-size: 13px; line-height: 1.45;
+}
+.address-hint b { color: #1e3a8a; }
+
 .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .mode-card {
   display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1.5px solid var(--line);
@@ -230,6 +272,20 @@ input:disabled, select:disabled { background: #f3f5f9; color: #64708a; }
 
 .footer { padding: 10px 0 34px; color: var(--muted); font-size: 12.5px; }
 .footer p { margin: 0; }
+.tip-box {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  margin-bottom: 14px; padding: 14px 16px; border-radius: 14px;
+  background: linear-gradient(120deg, #fff8e6 0%, #fffdf6 100%); border: 1.5px solid #fde3a7;
+  box-shadow: 0 6px 18px rgba(180, 83, 9, .06);
+}
+.tip-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 260px; font-size: 13.5px; line-height: 1.45; color: #5b4a2a; }
+.tip-text b { color: #7c3f06; font-size: 14px; }
+.tip-btn {
+  flex: none; background: #b45309; border-color: #b45309; color: #fff; padding: 10px 18px;
+  border-radius: 999px; font-size: 14px; box-shadow: 0 4px 12px rgba(180, 83, 9, .22);
+}
+.tip-btn:hover { background: #92400e; border-color: #92400e; color: #fff; }
+.tip-btn:focus-visible { outline: 2px solid #b45309; outline-offset: 2px; }
 
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
@@ -382,6 +438,11 @@ body.modal-open { overflow: hidden; }
   .btn { padding: 11px 15px; min-height: 44px; }
   .btn-small { padding: 8px 12px; font-size: 13.5px; min-height: 40px; }
   .quick-btn { min-height: 44px; font-size: 13px; padding: 0 11px; }
+  .route-btn { min-height: 42px; padding: 8px 12px; font-size: 13px; }
+  .route-note { font-size: 12.5px; padding: 9px 11px; }
+  .address-hint { font-size: 12.5px; padding: 9px 11px; }
+  .tip-box { padding: 13px 14px; }
+  .tip-btn { width: 100%; min-height: 44px; }
   .btn-icon { padding: 7px 11px; font-size: 13.5px; min-height: 36px; }
   .t-label { width: 140px !important; font-size: 16px !important; }
   .actions { gap: 8px; }
