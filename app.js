@@ -931,21 +931,47 @@
 
     var note = $('routeNote');
     if (!note) return;
+    // Hint is a column of "field: value" rows so it is obvious what each button inserts.
+    function facts(rows) {
+      return '<div class="route-facts">' + rows.map(function (r) {
+        return '<div class="route-fact"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>';
+      }).join('') + '</div>';
+    }
     var preset = routeById(cfg.entry.route);
     if (!preset) {
       var d = routeById(DEFAULT_SUGGESTION_ID);
-      note.innerHTML = '<b>Ручной выбор («Другое»).</b> Поля въезда не менялись — укажите регион, КПП и способ въезда в разделе 2 сами. ' +
-        'Кнопки-подсказки у списков ниже остаются стандартными: «Регион въезда» и «КПП въезда» — «' + esc(d.stayLabel) + '», «Провинция» — «' + esc(d.provLabel) + '», «Город назначения» и «Транзит» — «' + esc(d.stayLabel) + '».';
+      var dProv = provinceByCode(d.stayProvince);
+      note.innerHTML = '<div class="route-note-head"><b>Другое — ручной выбор</b></div>' +
+        facts([
+          ['Регион въезда', 'выберите сами в разделе 2'],
+          ['КПП въезда', 'выберите сами в разделе 2'],
+          ['Способ въезда', 'выберите сами в разделе 2']
+        ]) +
+        '<div class="route-note-sub">Стандартные подсказки у списков ниже — нажмите кнопку с такой подписью, чтобы подставить:</div>' +
+        facts([
+          ['Провинция', dProv ? placeLabel(dProv) + ' · код ' + dProv.code : d.provLabel],
+          ['Город назначения', d.hint],
+          ['Транзит', d.hint]
+        ]);
       return;
     }
     var ec = entryCityByCode(preset.entryCity) || ENTRY_CITY;
     var port = portKnown(preset.port);
-    var portText = port ? port.text + ' (' + port.ru + ' · ' + port.enText + '), код ' + port.value : preset.port;
-    note.innerHTML = '<b>Выбран маршрут: ' + esc(routeLabel(preset)) + '.</b>' +
-      '<ul class="route-steps">' +
-      '<li><b>В разделе 2 «Въезд в Китай» подставлены:</b> регион — ' + esc(placeLabel(ec)) + ' (код ' + esc(ec.code) + '); КПП — ' + esc(portText) + '; способ въезда — «' + esc(transportLabel(preset.transport)) + '».</li>' +
-      '<li><b>Кнопки-подсказки в разделах 2–3 переключились на это направление:</b> «Провинция» — «' + esc(preset.provLabel) + '», «Город назначения» и «Транзит» — «' + esc(preset.stayLabel) + '». Нажмите на кнопку с нужной подписью, чтобы подставить значение. ' + esc(preset.hint) + '.</li>' +
-      '</ul>';
+    var portText = port ? port.text + ' (' + port.ru + ' · ' + port.enText + ') · код ' + port.value : preset.port;
+    var prov = provinceByCode(preset.stayProvince);
+    var provText = prov ? placeLabel(prov) + ' · код ' + prov.code : preset.provLabel;
+    note.innerHTML = '<div class="route-note-head"><b>' + esc(routeLabel(preset)) + '</b></div>' +
+      facts([
+        ['Регион въезда', placeLabel(ec) + ' · код ' + ec.code],
+        ['КПП въезда', portText],
+        ['Способ въезда', transportLabel(preset.transport)]
+      ]) +
+      '<div class="route-note-sub">Подсказки у списков ниже — нажмите кнопку с такой подписью, чтобы подставить:</div>' +
+      facts([
+        ['Провинция', provText],
+        ['Город назначения', preset.hint],
+        ['Транзит', preset.hint]
+      ]);
   }
 
   function activeSuggestion() {
