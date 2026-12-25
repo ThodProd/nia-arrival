@@ -107,9 +107,12 @@
   // "中文 (Русский · English)" — Chinese name as on the NIA form, with translations in parentheses.
   function placeLabel(o) {
     if (!o) return '';
+    var ru = o.ru || '';
+    // NIA lists Yanbian prefecture instead of Hunchun city; show Hunchun first in Russian so it is clear.
+    if (String(o.code) === '222400' && ru && ru.indexOf('Хуньчунь') !== 0) ru = 'Хуньчунь / ' + ru;
     var extra = [];
-    if (o.ru) extra.push(o.ru);
-    if (o.en && o.en !== o.ru) extra.push(o.en);
+    if (ru) extra.push(ru);
+    if (o.en && o.en !== ru) extra.push(o.en);
     return o.name + (extra.length ? ' (' + extra.join(' · ') + ')' : '');
   }
   // Entry region can be any province-level city/prefecture from the NIA list; Yanbian is the default.
@@ -1361,7 +1364,7 @@
 
   // ---------------------------------------------------------------- quick pick buttons (province / cities)
 
-  var HUNCHUN_TOAST = 'Хуньчунь в списке NIA — Яньбянь-Корейский автономный округ (延边朝鲜族自治州, 222400)';
+  var HUNCHUN_TOAST = 'Хуньчунь / Яньбянь-Корейский автономный округ — в списке NIA: 延边朝鲜族自治州 (222400)';
 
   function quickEntryCity(code) {
     var ec = entryCityByCode(code) || ENTRY_CITY;
@@ -1434,7 +1437,7 @@
       renderTransit();
       refreshLight();
       scheduleSave();
-      toast('Город назначения: Яньбянь (Хуньчунь), 222400 — ' + HUNCHUN_TOAST, 'ok');
+      toast('Город назначения: ' + HUNCHUN_TOAST, 'ok');
     } else if (action === 'transit1Hunchun') { quickTransitSlot(0, '222400'); toast(HUNCHUN_TOAST, 'ok'); }
     else if (action === 'transit2Hunchun') { quickTransitSlot(1, '222400'); toast(HUNCHUN_TOAST, 'ok'); }
     else if (action === 'transit3Hunchun') { quickTransitSlot(2, '222400'); toast(HUNCHUN_TOAST, 'ok'); }

@@ -97,6 +97,8 @@ main { padding-top: 22px; padding-bottom: 30px; }
 .grid { display: grid; gap: 12px 14px; }
 .grid-2 { grid-template-columns: 1fr 1fr; }
 .grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+/* Dropdowns in a row stay on one horizontal line even if one label wraps to two lines. */
+.stay-top-grid { align-items: end; }
 .top-gap { margin-top: 12px; }
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .field > span { font-size: 13px; font-weight: 600; color: #34405a; }
