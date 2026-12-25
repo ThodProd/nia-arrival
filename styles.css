@@ -116,6 +116,9 @@ main { padding-top: 22px; padding-bottom: 30px; }
   margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--brand-soft);
   color: #1e3a8a; font-size: 13px; line-height: 1.45;
 }
+.route-steps { margin: 6px 0 0; padding-left: 18px; }
+.route-steps li { margin: 4px 0; }
+.route-steps li::marker { color: #60a5fa; }
 .address-hint {
   margin: 8px 0 0; padding: 9px 12px; border-left: 3px solid #60a5fa; border-radius: 0 8px 8px 0;
   background: #f5f8ff; color: #334155; font-size: 13px; line-height: 1.45;
@@ -146,15 +149,25 @@ main { padding-top: 22px; padding-bottom: 30px; }
 .field > span { font-size: 13px; font-weight: 600; color: #34405a; }
 .quick-row { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
 .quick-row > select { flex: 1 1 0; min-width: 0; width: auto; }
+/* Quick buttons are two-line labels: what field they fill (caption) + suggested value. */
 .quick-btn {
-  flex: none; display: inline-flex; align-items: center; justify-content: center;
-  padding: 0 10px; min-height: 40px; border-radius: 9px;
+  flex: none; display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px;
+  padding: 4px 10px; min-height: 42px; border-radius: 9px; text-align: left;
   border: 1.5px solid #bfdbfe; background: #eff6ff; color: #1d4ed8;
-  font: inherit; font-size: 12.5px; font-weight: 700; line-height: 1.1; white-space: nowrap;
+  font: inherit; line-height: 1.1; white-space: nowrap;
   cursor: pointer; touch-action: manipulation;
 }
+.quick-btn .qb-cap {
+  font-size: 10px; font-weight: 700; letter-spacing: .025em; text-transform: uppercase; opacity: .78;
+}
+.quick-btn .qb-val { font-size: 13px; font-weight: 700; }
 .quick-btn:hover { background: #dbeafe; border-color: #93c5fd; }
 .quick-btn:active { transform: translateY(1px); }
+.quick-btn.is-current { background: var(--ok-bg); border-color: #86efac; color: #14532d; }
+.quick-btn.is-current:hover { background: #d9f3e2; border-color: #4ade80; }
+.quick-btn.is-current .qb-val::before { content: "✓ "; font-weight: 800; }
+.quick-btn.is-blocked { background: #f6f8fc; border-color: var(--line); color: #64748b; opacity: .72; }
+.quick-btn.is-blocked:hover { background: #eef2f8; border-color: #cbd5e1; }
 .req-star { color: #dc2626; font-weight: 800; }
 .field.req > span::after { content: " *"; color: #dc2626; font-weight: 800; }
 .req-legend { margin: 10px 0 0; }
@@ -437,7 +450,9 @@ body.modal-open { overflow: hidden; }
   }
   .btn { padding: 11px 15px; min-height: 44px; }
   .btn-small { padding: 8px 12px; font-size: 13.5px; min-height: 40px; }
-  .quick-btn { min-height: 44px; font-size: 13px; padding: 0 11px; }
+  .quick-btn { min-height: 44px; padding: 4px 8px; }
+  .quick-btn .qb-cap { font-size: 9.5px; }
+  .quick-btn .qb-val { font-size: 12.5px; }
   .route-btn { min-height: 42px; padding: 8px 12px; font-size: 13px; }
   .route-note { font-size: 12.5px; padding: 9px 11px; }
   .address-hint { font-size: 12.5px; padding: 9px 11px; }

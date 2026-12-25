@@ -190,6 +190,10 @@
     return null;
   }
   function routeLabel(p) { return p ? p.from + ' → ' + p.to : ''; }
+  function transportLabel(code) {
+    for (var i = 0; i < TRANSPORTS.length; i++) if (TRANSPORTS[i].value === String(code)) return TRANSPORTS[i].label;
+    return String(code || '');
+  }
   function routeMatches(preset, entry) {
     return !!(preset && entry && preset.entryCity === String(entry.cityCode) &&
       entry.port && preset.port === String(entry.port.value));
@@ -368,7 +372,7 @@
   }
   function scheduleSave() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () { persist(true); }, 250);
+    saveTimer = setTimeout(function () { saveTimer = null; persist(true); }, 250);
   }
 
   // ---------------------------------------------------------------- validation
@@ -929,39 +933,71 @@
     if (!note) return;
     var preset = routeById(cfg.entry.route);
     if (!preset) {
-      note.innerHTML = '<b>Ручной выбор.</b> Укажите регион (город) и КПП въезда в разделе 2. Кнопки-подсказки у списков ниже остаются стандартными: «Хуньчунь» и «Цзилинь».';
+      var d = routeById(DEFAULT_SUGGESTION_ID);
+      note.innerHTML = '<b>Ручной выбор («Другое»).</b> Поля въезда не менялись — укажите регион, КПП и способ въезда в разделе 2 сами. ' +
+        'Кнопки-подсказки у списков ниже остаются стандартными: «Регион въезда» и «КПП въезда» — «' + esc(d.stayLabel) + '», «Провинция» — «' + esc(d.provLabel) + '», «Город назначения» и «Транзит» — «' + esc(d.stayLabel) + '».';
       return;
     }
     var ec = entryCityByCode(preset.entryCity) || ENTRY_CITY;
     var port = portKnown(preset.port);
-    var portText = port ? port.text + ' (' + port.ru + ' · ' + port.enText + ') · код ' + port.value : preset.port;
-    note.innerHTML = '<b>' + esc(routeLabel(preset)) + '.</b> Регион въезда: ' + esc(placeLabel(ec)) + '; КПП: ' + esc(portText) +
-      '. Подсказки у списков ниже: провинция «' + esc(preset.provLabel) + '», город «' + esc(preset.stayLabel) + '» — ' + esc(preset.hint) + '.';
+    var portText = port ? port.text + ' (' + port.ru + ' · ' + port.enText + '), код ' + port.value : preset.port;
+    note.innerHTML = '<b>Выбран маршрут: ' + esc(routeLabel(preset)) + '.</b>' +
+      '<ul class="route-steps">' +
+      '<li><b>В разделе 2 «Въезд в Китай» подставлены:</b> регион — ' + esc(placeLabel(ec)) + ' (код ' + esc(ec.code) + '); КПП — ' + esc(portText) + '; способ въезда — «' + esc(transportLabel(preset.transport)) + '».</li>' +
+      '<li><b>Кнопки-подсказки в разделах 2–3 переключились на это направление:</b> «Провинция» — «' + esc(preset.provLabel) + '», «Город назначения» и «Транзит» — «' + esc(preset.stayLabel) + '». Нажмите на кнопку с нужной подписью, чтобы подставить значение. ' + esc(preset.hint) + '.</li>' +
+      '</ul>';
   }
 
   function activeSuggestion() {
     return routeById(cfg.entry.route) || routeById(DEFAULT_SUGGESTION_ID);
   }
 
+  // Each quick button shows which field it fills ("Регион въезда", "КПП въезда", "Провинция",
+  // "Город назначения", "Транзит N") and the suggested value. Green check mark = the field already
+  // holds the suggested value; dimmed transit button = suggested city is already the destination.
   function syncQuickButtons() {
     var s = activeSuggestion();
+    var preset = routeById(cfg.entry.route);
     var ec = entryCityByCode(s.entryCity) || ENTRY_CITY;
     var port = portKnown(s.port);
     var prov = provinceByCode(s.stayProvince);
-    function set(id, text, title) {
+    var src = preset ? 'Рекомендуем для маршрута ' + routeLabel(preset) : 'Стандартная подсказка';
+    var destCode = String(cfg.stay.destCode || cfg.stay.cityCode || '');
+    var entryCityNow = String(cfg.entry.cityCode) === String(s.entryCity);
+    var entryPortNow = !!cfg.entry.port && String(cfg.entry.port.value) === String(s.port);
+    var entryPresetNow = entryCityNow && entryPortNow && String(cfg.entry.transport) === String(s.transport);
+    var transitCodes = (cfg.stay.transit || []).map(function (x) { return x && x.code; });
+    function set(id, cap, val, title, current, blocked) {
       var el = $(id);
       if (!el) return;
-      el.textContent = text;
+      el.innerHTML = '<span class="qb-cap">' + esc(cap) + '</span><span class="qb-val">' + esc(val) + '</span>';
       el.title = title;
+      el.setAttribute('aria-label', cap + ': ' + val + '. ' + title);
+      el.classList.toggle('is-current', !!current);
+      el.classList.toggle('is-blocked', !!blocked);
     }
-    set('qEntryCity', s.stayLabel, 'Регион въезда: ' + placeLabel(ec) + ' (код ' + ec.code + ')');
-    set('qEntryPort', s.stayLabel, port ? 'КПП въезда: ' + port.text + ' (' + port.ru + ' · ' + port.enText + ') · код ' + port.value : 'КПП въезда');
-    set('qStayProvince', s.provLabel, prov ? 'Провинция: ' + placeLabel(prov) + ' (код ' + prov.code + ')' : 'Провинция');
-    var prefix = routeById(cfg.entry.route) ? 'Рекомендуем: ' : 'Стандартная подсказка: ';
-    set('qStayCity', s.stayLabel, 'Город назначения — ' + prefix + s.hint);
-    set('qTransit1', s.stayLabel, 'Город транзита — ' + prefix + s.hint);
-    set('qTransit2', s.stayLabel, 'Город транзита — ' + prefix + s.hint);
-    set('qTransit3', s.stayLabel, 'Город транзита — ' + prefix + s.hint);
+    set('qEntryCity', 'Регион въезда', s.stayLabel,
+      'Подставить в поле «Регион (город) въезда в КНР»: ' + placeLabel(ec) + ' (код ' + ec.code + ')' +
+      (preset ? '. Вместе с ним подставятся КПП «' + (port ? port.ru : '') + '» и способ «' + transportLabel(preset.transport) + '».' : '.'),
+      entryPresetNow);
+    set('qEntryPort', 'КПП въезда', s.stayLabel,
+      port ? 'Подставить в поле «КПП въезда»: ' + port.text + ' (' + port.ru + ' · ' + port.enText + '), код ' + port.value +
+        (preset ? '. Регион и способ въезда тоже переключатся на маршрут «' + routeLabel(preset) + '».' : '.') : 'Подставить КПП въезда',
+      entryPresetNow);
+    set('qStayProvince', 'Провинция', s.provLabel,
+      'Подставить в поле «Провинция»: ' + (prov ? placeLabel(prov) + ' (код ' + prov.code + ')' : s.provLabel) + '.',
+      String(cfg.stay.provinceCode) === String(s.stayProvince));
+    set('qStayCity', 'Город назначения', s.stayLabel,
+      src + ': ' + s.hint + '. Нажмите, чтобы выбрать этот город городом назначения (если он был в транзите — уберётся оттуда).',
+      destCode === String(s.stayCity));
+    for (var i = 0; i < 3; i++) {
+      var conflict = destCode === String(s.stayCity);
+      set('qTransit' + (i + 1), 'Транзит ' + (i + 1), s.stayLabel,
+        conflict
+          ? '«' + s.stayLabel + '» уже выбран городом назначения — в транзит его добавить нельзя. Выберите в списке другой город.'
+          : src + ': ' + s.hint + '. Нажмите, чтобы подставить этот город в поле «Город транзита / переезда ' + (i + 1) + '».',
+        transitCodes[i] === s.stayCity && !conflict, conflict);
+    }
   }
 
   function syncControls() {
@@ -1457,6 +1493,8 @@
   function refreshLight() {
     renderChecklist();
     updateSavePill();
+    // Keep the check marks / "already selected" state on the quick buttons in sync with the selects.
+    syncQuickButtons();
   }
 
   function onTravelersInput(ev) {
@@ -1576,7 +1614,7 @@
       syncQuickButtons();
       refreshLight();
       scheduleSave();
-      toast('Ручной выбор: укажите регион и КПП въезда в разделе 2.', '');
+      toast('Ручной выбор: укажите регион, КПП и способ въезда в разделе 2.', '');
       return;
     }
     var preset = routeById(id);
@@ -1584,7 +1622,7 @@
     applyEntryPreset(preset);
     refreshLight();
     scheduleSave();
-    toast(routeLabel(preset) + ': регион и КПП въезда подставлены. Ниже нажмите «' + preset.provLabel + '» у провинции и «' + preset.stayLabel + '» у города, чтобы подставить место пребывания.', 'ok');
+    toast(routeLabel(preset) + ': в разделе 2 подставлены регион и КПП. Подсказки у списков ниже — «' + preset.provLabel + '» (провинция) и «' + preset.stayLabel + '» (город).', 'ok');
   }
 
   function quickStayProvince(code) {
@@ -1617,13 +1655,14 @@
     scheduleSave();
   }
   function applyStaySuggestion(s) {
+    var wasTransit = (cfg.stay.transit || []).some(function (x) { return x && x.code === s.stayCity; });
     quickStayCity(s.stayProvince, s.stayCity);
     // The destination city must not repeat in transit — remove the duplicate automatically.
     cfg.stay.transit = normalizeTransit((cfg.stay.transit || []).filter(function (x) { return x && x.code !== s.stayCity; }));
     renderTransit();
     refreshLight();
     scheduleSave();
-    toast('Город назначения: ' + s.hint, 'ok');
+    toast('Город назначения: ' + s.hint + (wasTransit ? '. Этот город убран из транзита.' : ''), 'ok');
   }
   function quickTransitSlot(slotIndex, code) {
     var ids = ['transit1', 'transit2', 'transit3'];
@@ -1646,7 +1685,7 @@
       scheduleSave();
       var ec = entryCityByCode(s.entryCity) || ENTRY_CITY;
       var p = portKnown(s.port);
-      toast('Въезд: ' + placeLabel(ec) + '; КПП ' + (p ? p.ru + ' (' + p.value + ')' : s.port), 'ok');
+      toast('Въезд: ' + placeLabel(ec) + '; КПП ' + (p ? p.ru + ' (' + p.value + ')' : s.port) + '; способ «' + transportLabel(s.transport) + '».', 'ok');
     } else if (action === 'stayProvince') {
       quickStayProvince(s.stayProvince);
     } else if (action === 'stayCity') {
@@ -1655,8 +1694,9 @@
       if (cfg.stay.destCode === s.stayCity) {
         toast('Город «' + s.stayLabel + '» уже выбран городом назначения. В транзит добавьте другой город.', 'err');
       } else {
-        quickTransitSlot(+action.slice(7) - 1, s.stayCity);
-        toast(s.hint, 'ok');
+        var slot = +action.slice(7);
+        quickTransitSlot(slot - 1, s.stayCity);
+        toast('Транзит ' + slot + ': ' + s.hint, 'ok');
       }
     }
   }
@@ -1869,7 +1909,7 @@
     });
 
     window.addEventListener('beforeunload', function () {
-      if (saveTimer) { clearTimeout(saveTimer); persist(true); }
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; persist(true); }
     });
   }
 

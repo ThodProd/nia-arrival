@@ -31,7 +31,7 @@
       <span class="num" aria-hidden="true">0</span>
       <h2 id="routeTitle">Откуда вы заезжаете в Китай?</h2>
     </div>
-    <p class="hint route-lead">Выберите популярный погранпереход из Приморья или Хабаровска — регион и КПП въезда подставятся сразу, а кнопки-подсказки у списков ниже предложат нужный город и провинцию. Если вашего перехода в списке нет — нажмите «Другое» и заполните всё вручную.</p>
+    <p class="hint route-lead">Нажмите на свой погранпереход — в разделе 2 «Въезд в Китай» сразу подставятся регион, КПП и способ въезда (это же написано в строке под кнопками). Кнопки-подсказки у списков ниже подписаны, что именно они вставляют: после выбора маршрута они переключатся на провинцию и город этого направления — нажмите на нужную, чтобы подставить значение. Если вашего перехода нет в списке — нажмите «Другое» и заполните раздел 2 вручную.</p>
     <div id="routeButtons" class="route-groups" role="group" aria-label="Популярные погранпереходы"></div>
     <p class="route-note" id="routeNote" role="status" aria-live="polite"></p>
   </section>
@@ -96,14 +96,14 @@
         <span>Регион (город) въезда в КНР</span>
         <div class="quick-row">
           <select id="entryCity"></select>
-          <button type="button" class="quick-btn" id="qEntryCity" data-quick="entryCity" title="Подставить регион въезда">Хуньчунь</button>
+          <button type="button" class="quick-btn" id="qEntryCity" data-quick="entryCity" title="Подставить регион въезда"><span class="qb-cap">Регион въезда</span><span class="qb-val">Хуньчунь</span></button>
         </div>
       </label>
       <label class="field req">
         <span>КПП въезда</span>
         <div class="quick-row">
           <select id="entryPort"></select>
-          <button type="button" class="quick-btn" id="qEntryPort" data-quick="entryPort" title="Подставить КПП въезда">Хуньчунь</button>
+          <button type="button" class="quick-btn" id="qEntryPort" data-quick="entryPort" title="Подставить КПП въезда"><span class="qb-cap">КПП въезда</span><span class="qb-val">Хуньчунь</span></button>
         </div>
       </label>
     </div>
@@ -120,14 +120,14 @@
         <span>Провинция (первый адрес пребывания)</span>
         <div class="quick-row">
           <select id="stayProvince"></select>
-          <button type="button" class="quick-btn" id="qStayProvince" data-quick="stayProvince" title="Подставить провинцию">Цзилинь</button>
+          <button type="button" class="quick-btn" id="qStayProvince" data-quick="stayProvince" title="Подставить провинцию"><span class="qb-cap">Провинция</span><span class="qb-val">Цзилинь</span></button>
         </div>
       </label>
       <label class="field req">
         <span>Город назначения (где вы остаётесь дольше всего) — в скобках русское и латинское название</span>
         <div class="quick-row">
           <select id="stayCity"></select>
-          <button type="button" class="quick-btn" id="qStayCity" data-quick="stayCity" title="Подставить город назначения">Хуньчунь</button>
+          <button type="button" class="quick-btn" id="qStayCity" data-quick="stayCity" title="Подставить город назначения"><span class="qb-cap">Город назначения</span><span class="qb-val">Хуньчунь</span></button>
         </div>
       </label>
     </div>
@@ -141,21 +141,21 @@
         <span>Город транзита / переезда 1 (в Китае)</span>
         <div class="quick-row">
           <select id="transit1" aria-label="Город транзита 1"></select>
-          <button type="button" class="quick-btn" id="qTransit1" data-quick="transit1" title="Подставить город транзита">Хуньчунь</button>
+          <button type="button" class="quick-btn" id="qTransit1" data-quick="transit1" title="Подставить город транзита"><span class="qb-cap">Транзит 1</span><span class="qb-val">Хуньчунь</span></button>
         </div>
       </label>
       <label class="field">
         <span>Город транзита / переезда 2</span>
         <div class="quick-row">
           <select id="transit2" aria-label="Город транзита 2"></select>
-          <button type="button" class="quick-btn" id="qTransit2" data-quick="transit2" title="Подставить город транзита">Хуньчунь</button>
+          <button type="button" class="quick-btn" id="qTransit2" data-quick="transit2" title="Подставить город транзита"><span class="qb-cap">Транзит 2</span><span class="qb-val">Хуньчунь</span></button>
         </div>
       </label>
       <label class="field">
         <span>Город транзита / переезда 3</span>
         <div class="quick-row">
           <select id="transit3" aria-label="Город транзита 3"></select>
-          <button type="button" class="quick-btn" id="qTransit3" data-quick="transit3" title="Подставить город транзита">Хуньчунь</button>
+          <button type="button" class="quick-btn" id="qTransit3" data-quick="transit3" title="Подставить город транзита"><span class="qb-cap">Транзит 3</span><span class="qb-val">Хуньчунь</span></button>
         </div>
       </label>
     </div>
