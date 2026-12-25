@@ -1,9 +1,13 @@
-/* NIA Arrival Card — configurator (runs only on the GitHub Pages origin).
-   All personal data stays in this browser's localStorage. No network requests are made. */
+/* NIA Arrival Card — configurator (runs on the GitHub Pages origin).
+   All personal data stays in this browser's localStorage. The only network requests are made
+   when the user presses the send button: signed + encrypted requests go straight to the official
+   NIA API (app.nia.gov.cn) through nia-api.js. No analytics, no third-party services. */
 (function () {
   'use strict';
 
   var STORAGE_KEY = 'nia-arrival-config-v1';
+  var SENT_KEY = 'nia-arrival-sent-v1';
+  var SENT_LIMIT = 30;
   var MAX_TRAVELERS = 4;
   var PHOTO_LIMIT = 102400;
   var ADDR_LIMIT = 100;
@@ -91,12 +95,18 @@
   ];
 
   var REGIONS = window.NIA_REGIONS || { provinces: [], ports: [] };
-  var LIVE_CONFIRM = 'Выключить тренировку?\n\nКнопка «Заполнить карту NIA» на сайте NIA снова будет РЕАЛЬНО отправлять карту в NIA и показывать QR-код.\n\nНажимайте её только в день поездки, когда готовы отправить карту.';
+  var LIVE_CONFIRM = 'Выключить тренировку?\n\nКнопка «Отправить в NIA и получить QR-код» (и запасная кнопка на сайте NIA) снова будет РЕАЛЬНО отправлять карту в NIA и показывать QR-код.\n\nНажимайте её только в день поездки, когда готовы отправить карту.';
 
   var cfg = null;
   var saveTimer = null;
   var toastTimer = null;
   var lastSaved = null;
+  var directBusy = false;
+  var directCards = [];
+  var directActionBusy = '';
+  var sentRecords = [];
+  var historyQr = null;
+  var historyAutoOpened = false;
 
   // Native selects replaced by searchable comboboxes (search works across Chinese, Russian and English).
   var SEARCHABLE_IDS = ['entryCity', 'entryPort', 'stayProvince', 'stayCity', 'transit1', 'transit2', 'transit3'];
@@ -800,10 +810,10 @@
     if (!note) return;
     if (cfg.mode === 'live') {
       note.className = 'note note-live';
-      note.innerHTML = '<b>Отправка включена.</b> Кнопка «Заполнить карту NIA» на сайте NIA сразу отправит карту и покажет QR-код прямо в панели. Для проверки без отправки поставьте галочку «Проверка без отправки» выше.';
+      note.innerHTML = '<b>Отправка включена.</b> Кнопка «Отправить в NIA и получить QR-код» выше сразу отправит карту в NIA и покажет QR-код. Для проверки без отправки поставьте галочку в этом блоке.';
     } else {
       note.className = 'note';
-      note.innerHTML = '<b>Сейчас тренировка: запрос в NIA не отправляется.</b> На сайте NIA форма заполнится, но сохранение будет остановлено — QR-кода не будет, появится только сводка контрольных проверок.';
+      note.innerHTML = '<b>Сейчас тренировка: запрос в NIA не отправляется.</b> Кнопка в разделе 4 покажет сводку и контрольные проверки — QR-кода не будет. В NIA ничего не уйдёт.';
     }
   }
 
@@ -1427,6 +1437,7 @@
     updateSavePill();
     syncQuickButtons();
     syncAllSearchSelects();
+    renderDirect();
     $('addTravelerBtn').disabled = cfg.travelers.length >= MAX_TRAVELERS;
   }
 
@@ -1913,9 +1924,11 @@
         toast('Тренировка выключена: помощник снова отправляет карту в NIA и показывает QR-код.', 'ok');
       }
     }
+    if (cfg.mode === 'live') directCards = directCards.filter(function (c) { return c.mode !== 'dry'; });
     renderMode();
     renderChecklist();
     updateSavePill();
+    renderDirect();
   }
 
   function refreshLight() {
@@ -1924,6 +1937,7 @@
     // Keep the combobox captions and the check marks on the quick buttons in sync with the selects.
     syncAllSearchSelects();
     syncQuickButtons();
+    renderDirect();
   }
 
   function onTravelersInput(ev) {
@@ -1992,6 +2006,7 @@
       cfg.travelers.splice(i, 1);
       renderTravelers();
       renderChecklist();
+      renderDirect();
       $('addTravelerBtn').disabled = cfg.travelers.length >= MAX_TRAVELERS;
       scheduleSave();
     }
@@ -2224,6 +2239,666 @@
     }
   }
 
+  // ---------------------------------------------------------------- one-tap direct submit (no bookmarks / scripts)
+
+  function loadSentRecords() {
+    try {
+      var raw = localStorage.getItem(SENT_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(arr)) return [];
+      return arr.filter(function (r) {
+        return r && typeof r === 'object' && r.key && r.ywbh && r.lrrMdNumberThree;
+      }).slice(0, SENT_LIMIT);
+    } catch (e) { return []; }
+  }
+  function saveSentRecords() {
+    try { localStorage.setItem(SENT_KEY, JSON.stringify(sentRecords.slice(0, SENT_LIMIT))); } catch (e) { /* ignore quota */ }
+  }
+  function sentRecordFor(key) {
+    for (var i = 0; i < sentRecords.length; i++) if (sentRecords[i].key === key) return sentRecords[i];
+    return null;
+  }
+  function upsertSentRecord(rec) {
+    sentRecords = [rec].concat(sentRecords.filter(function (r) { return r.key !== rec.key; })).slice(0, SENT_LIMIT);
+    saveSentRecords();
+  }
+  function travelerKey(t) {
+    return String((t && t.idNumber) || '') + '|' + String((t && t.birthDate) || '') + '|' + String((cfg && cfg.entry && cfg.entry.date) || '');
+  }
+  function nextUnsentIndex() {
+    if (!cfg || !cfg.travelers) return -1;
+    for (var i = 0; i < cfg.travelers.length; i++) {
+      if (!sentRecordFor(travelerKey(cfg.travelers[i]))) return i;
+    }
+    return -1;
+  }
+  function getLiveCards() {
+    return directCards.filter(function (c) { return c.mode === 'live'; });
+  }
+  function pruneDirectCards() {
+    if (directBusy || !cfg || !cfg.travelers) return;
+    var keys = {};
+    cfg.travelers.forEach(function (t) { keys[travelerKey(t)] = 1; });
+    directCards = directCards.filter(function (c) { return c.mode === 'dry' ? true : !!keys[c.key]; });
+    directCards.forEach(function (c) {
+      if (c.mode !== 'live') return;
+      for (var i = 0; i < cfg.travelers.length; i++) {
+        if (travelerKey(cfg.travelers[i]) === c.key) { c.index = i; break; }
+      }
+    });
+  }
+  function cardByKey(key) {
+    for (var i = 0; i < directCards.length; i++) if (directCards[i].key === key) return directCards[i];
+    return null;
+  }
+  function apiErrText(err) {
+    if (!err) return 'Неизвестная ошибка';
+    if (err.niaMessage) {
+      return 'NIA отклонил запрос: ' + err.niaMessage + (err.enMessage && err.enMessage !== err.niaMessage ? ' · ' + err.enMessage : '') +
+        (err.code != null ? ' (код ' + err.code + ')' : '');
+    }
+    if (err.code != null && err.message) return 'NIA: ' + err.message + ' (код ' + err.code + ')';
+    return err.message || String(err);
+  }
+  function fmtDateHuman(s) {
+    if (window.NiaApi && window.NiaApi.fmtDateHuman) return window.NiaApi.fmtDateHuman(s);
+    return s || '—';
+  }
+  function safeFilePart(s) {
+    return String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'TRAVELER';
+  }
+  function cardQrName(card) {
+    return 'NIA-QR-' + safeFilePart(card.surname || card.name) + '-' + safeFilePart(card.idNumber) + '.png';
+  }
+  function cardPdfName(card) {
+    return 'NIA-receipt-' + safeFilePart(card.surname || card.name) + '-' + safeFilePart(card.idNumber) + '.pdf';
+  }
+  function formatSentAt(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function downloadBase64File(b64, filename, mime) {
+    var s = String(b64 || '');
+    var m = /^data:([^;,]+)?(;base64)?,/.exec(s);
+    if (m) { if (m[1]) mime = m[1]; s = s.slice(m[0].length); }
+    s = s.replace(/\s+/g, '');
+    var bin = atob(s), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    var blob = new Blob([bytes], { type: mime || 'application/octet-stream' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename || 'download.bin';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  }
+  function scrollToEl(el) {
+    if (!el || !el.scrollIntoView) return;
+    try { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { el.scrollIntoView(); }
+  }
+  function scrollDirectCard(key) {
+    setTimeout(function () {
+      var cards = document.querySelectorAll('#sendResults .send-card');
+      for (var i = 0; i < cards.length; i++) {
+        if (cards[i].getAttribute('data-card-key') === String(key)) { scrollToEl(cards[i]); break; }
+      }
+    }, 40);
+  }
+  function scrollHistoryQr() {
+    setTimeout(function () { scrollToEl(document.querySelector('#sentHistory .history-qr')); }, 40);
+  }
+
+  function renderDryCard(card) {
+    var okAll = card.travelers.every(function (x) {
+      return !(x.errors && x.errors.length) && (x.checks || []).every(function (c) { return c.ok; });
+    });
+    var totalCount = 0, failedCount = 0;
+    card.travelers.forEach(function (x) {
+      (x.checks || []).forEach(function (c) { totalCount++; if (!c.ok) failedCount++; });
+    });
+    var html = '<div class="send-card is-dry" data-card-key="dry">' +
+      '<div class="send-card-head"><span class="send-mark ' + (okAll ? 'ok' : 'err') + '" aria-hidden="true">' + (okAll ? '✓' : '!') + '</span>' +
+      '<div class="send-head-text"><b>Проверка без отправки — ' + (okAll ? 'всё готово' : 'есть проблемы') + '</b>' +
+      '<div class="send-sub"><span class="send-badge">В NIA ничего не отправлено</span> Путешественников: ' + card.travelers.length +
+      ' · контрольных проверок пройдено: ' + (totalCount - failedCount) + ' из ' + totalCount + '</div></div></div>' +
+      '<p class="send-msg">' + (okAll
+        ? 'Данные заполнены верно, итоговый запрос к NIA сформирован правильно. В боевом режиме (без галочки «Тренировка») кнопка отправит карту и покажет QR-код.'
+        : 'Не все проверки прошли — смотрите красные пункты ниже. В NIA ничего не отправлялось.') + '</p>';
+    var labelsT = (window.NiaApi && window.NiaApi.TRANSPORT_LABELS) || {};
+    var labelsP = (window.NiaApi && window.NiaApi.PURPOSE_LABELS) || {};
+    card.travelers.forEach(function (x) {
+      var s = x.summary || {};
+      var sexText = s.sex === '1' ? 'мужской' : (s.sex === '2' ? 'женский' : '—');
+      var rows = [
+        ['ФИО', s.name], ['Документ', s.idNumber ? ('паспорт ' + s.idNumber) : '—'],
+        ['Дата рождения', s.birthDate], ['Пол', sexText],
+        ['Дата въезда', s.entry ? (String(s.entry).slice(6, 8) + '.' + String(s.entry).slice(4, 6) + '.' + String(s.entry).slice(0, 4)) : '—'],
+        ['Способ и цель', (labelsT[s.transport] || s.transport || '—') + ' · ' + (labelsP[s.purpose] || s.purpose || '—')],
+        ['Регион и КПП', (s.entryCity || '—') + ' · ' + (s.port || '—')],
+        ['Город назначения', s.dest || '—'], ['Транзит', s.transit || '—'],
+        ['Адрес', ((s.addressRegion || '') + ' · ' + (s.addressDetail || '')).replace(/^ · | · $/g, '') || '—'],
+        ['Телефон', s.phone || '—'], ['Email', s.email || '—'],
+        ['Фото паспорта', s.photoBytes != null ? (window.NiaApi.fmtBytes(s.photoBytes) + ' из 100 КБ') : '—'],
+        ['Подпись', s.signatureBytes != null ? window.NiaApi.fmtBytes(s.signatureBytes) : '—']
+      ];
+      html += '<div class="dry-block"><div class="dry-block-head"><b>' + esc(x.label) + '</b><span class="muted small">' + esc(x.name || '') + '</span></div>';
+      if (x.errors && x.errors.length) html += '<div class="send-err">' + x.errors.map(esc).join('<br>') + '</div>';
+      html += '<dl class="dry-summary">' + rows.map(function (r) {
+        var v = (r[1] == null || r[1] === '') ? '—' : r[1];
+        return '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(v) + '</dd></div>';
+      }).join('') + '</dl>';
+      if (x.checks && x.checks.length) {
+        var pass = x.checks.filter(function (c) { return c.ok; }).length;
+        html += '<details class="dry-checks-box" open><summary>Контрольные проверки: ' + pass + ' из ' + x.checks.length +
+          (pass === x.checks.length ? ' — все зелёные' : ' — есть ошибки') + '</summary><ul class="dry-checks">' +
+          x.checks.map(function (c) {
+            return '<li class="' + (c.ok ? 'ok' : 'bad') + '"><span class="m">' + (c.ok ? '✓' : '✕') + '</span><span>' + esc(c.label) + '</span></li>';
+          }).join('') + '</ul></details>';
+      }
+      html += '</div>';
+    });
+    return html + '</div>';
+  }
+
+  function renderSendCard(card) {
+    if (card.mode === 'dry') return renderDryCard(card);
+    var keyAttr = esc(card.key);
+    var label = esc(card.label || 'Путешественник');
+    var name = esc(card.name || '');
+    var subBits = [name, 'документ ' + esc(card.idNumber || ''), 'въезд ' + esc(fmtDateHuman(card.entryDate))];
+    if (card.ywbh) subBits.unshift('заявка № ' + esc(card.ywbh));
+    var sub = subBits.filter(Boolean).join(' · ');
+
+    if (card.status === 'sending') {
+      var title = card.stage === 'receipt' ? label + ' — карта отправлена, получаем QR-код…' : label + ' — отправляем карту в NIA…';
+      var msg = card.stage === 'receipt'
+        ? 'Карта принята NIA (заявка № ' + esc(card.ywbh) + '). Запрашиваем квитанцию и рисуем QR-код…'
+        : 'Шифруем данные, подписываем запрос и отправляем карту в NIA. Обычно это занимает несколько секунд — не закрывайте страницу.';
+      return '<div class="send-card is-sending" data-card-key="' + keyAttr + '">' +
+        '<div class="send-card-head"><span class="send-spinner" aria-hidden="true"></span><div class="send-head-text"><b>' + title + '</b>' +
+        '<div class="send-sub">' + sub + '</div></div></div>' +
+        '<p class="send-msg" role="status">' + msg + '</p></div>';
+    }
+
+    if (card.status === 'success') {
+      var file = esc(cardQrName(card));
+      var qrData = esc(card.qrDataUrl);
+      var busyPdf = directActionBusy === 'pdf:' + card.key;
+      var busyEmail = directActionBusy === 'email:' + card.key;
+      var dis = directActionBusy || directBusy ? ' disabled' : '';
+      var nextIdx = nextUnsentIndex();
+      var nextHtml = '';
+      if (nextIdx >= 0) {
+        var nt = cfg.travelers[nextIdx];
+        var nlabel = nt.label || ('Путешественник ' + (nextIdx + 1));
+        nextHtml = '<div class="send-next"><div class="send-next-text">Следующий путешественник: <b>' + esc(nlabel) + ' — ' + esc(nt.surname + ' ' + nt.given) +
+          '</b>. Его карта ещё не отправлена.</div>' +
+          '<button type="button" class="btn btn-primary btn-next" data-direct-act="next"' + (directBusy || directActionBusy ? ' disabled' : '') +
+          '>Далее: ' + esc(nlabel) + ' →</button></div>';
+      }
+      return '<div class="send-card is-ok" data-card-key="' + keyAttr + '">' +
+        '<div class="send-card-head"><span class="send-mark ok" aria-hidden="true">✓</span><div class="send-head-text">' +
+        '<b>' + label + ' — QR-код готов</b><div class="send-sub">' + sub + '</div></div></div>' +
+        '<div class="qr-result">' +
+        '<a class="qr-frame" href="' + qrData + '" download="' + file + '" title="Скачать QR-код (PNG)">' +
+        '<img src="' + qrData + '" alt="QR-код NIA: ' + name + '" width="228" height="228"></a>' +
+        '<div class="qr-side"><p class="qr-lead">Карта отправлена в NIA. Покажите этот QR-код на границе или сохраните его на телефон.</p>' +
+        '<div class="qr-actions">' +
+        '<a class="btn btn-primary" href="' + qrData + '" download="' + file + '">Скачать QR (PNG)</a>' +
+        '<button type="button" class="btn" data-direct-act="pdf" data-key="' + keyAttr + '"' + dis + '>' + (busyPdf ? 'Получаем PDF…' : 'PDF-квитанция (NIA)') + '</button>' +
+        '<button type="button" class="btn" data-direct-act="email" data-key="' + keyAttr + '"' + dis + '>' + (busyEmail ? 'Отправляем…' : 'Отправить на email') + '</button>' +
+        '</div>' +
+        '<p class="hint">PNG сохраняется сразу и не тратит лимит NIA. PDF и email — официальные запросы NIA (на одну квитанцию даётся 2 действия). На iPhone, если PNG открылся вместо скачивания, нажмите и удерживайте картинку → «Сохранить в Фото».</p>' +
+        '<p class="hint">Email для квитанции: <b>' + esc(card.email || '—') + '</b></p>' +
+        '</div></div>' + nextHtml + '</div>';
+    }
+
+    if (card.status === 'receipt_error') {
+      return '<div class="send-card is-warn" data-card-key="' + keyAttr + '">' +
+        '<div class="send-card-head"><span class="send-mark warn" aria-hidden="true">!</span><div class="send-head-text">' +
+        '<b>' + label + ' — карта отправлена, но QR-код пока не получен</b><div class="send-sub">' + sub + '</div></div></div>' +
+        '<p class="send-msg"><b>Не отправляйте карту повторно</b> — она уже создана в NIA (заявка № ' + esc(card.ywbh) +
+        '), повторная отправка создаст дубликат. Нажмите «Получить QR-код ещё раз» — это только повторный запрос квитанции.</p>' +
+        '<div class="send-err">' + esc(card.err || 'Ошибка получения квитанции') + '</div>' +
+        '<div class="qr-actions top-gap"><button type="button" class="btn btn-primary" data-direct-act="retryReceipt" data-key="' + keyAttr + '"' +
+        (directBusy || directActionBusy ? ' disabled' : '') + '>Получить QR-код ещё раз</button></div></div>';
+    }
+
+    var rejected = !!card.rejected;
+    var errTitle = rejected ? label + ' — NIA не принял карту' : label + ' — карта не отправлена';
+    var errMsg = rejected
+      ? 'NIA отклонил запрос. Исправьте данные в разделах выше и нажмите «Повторить отправку» — или воспользуйтесь запасным способом через сайт NIA.'
+      : 'Отправка не подтвердилась. Проверьте интернет и нажмите «Повторить отправку». Если ошибка была на стороне NIA, сначала загляните в почту или на сайт NIA: возможно, заявка уже создана — тогда повторно отправлять её не нужно.';
+    return '<div class="send-card is-err" data-card-key="' + keyAttr + '">' +
+      '<div class="send-card-head"><span class="send-mark err" aria-hidden="true">✕</span><div class="send-head-text">' +
+      '<b>' + errTitle + '</b><div class="send-sub">' + sub + '</div></div></div>' +
+      '<div class="send-err">' + esc(card.err || 'Неизвестная ошибка') + '</div>' +
+      '<p class="send-msg">' + errMsg + '</p>' +
+      '<div class="qr-actions top-gap">' +
+      '<button type="button" class="btn btn-primary" data-direct-act="retrySave" data-key="' + keyAttr + '"' +
+      (directBusy || directActionBusy ? ' disabled' : '') + '>Повторить отправку</button>' +
+      '<button type="button" class="btn btn-ghost" data-direct-act="openFallback">Запасной способ через сайт NIA</button>' +
+      '</div></div>';
+  }
+
+  function renderHistoryQr(r) {
+    var title = '<b>' + esc(r.label || 'Путешественник') + ' — ' + esc(r.name || '') + '</b>';
+    if (historyQr.status === 'loading') {
+      return '<div class="history-qr"><div class="history-qr-head">' + title + '</div>' +
+        '<div class="history-qr-loading"><span class="send-spinner" aria-hidden="true"></span><span>Запрашиваем квитанцию в NIA (заявка № ' + esc(r.ywbh) + ')…</span></div></div>';
+    }
+    if (historyQr.status === 'error') {
+      return '<div class="history-qr"><div class="history-qr-head">' + title +
+        '<button type="button" class="btn btn-small btn-ghost" data-direct-act="hideHistoryQr">Скрыть</button></div>' +
+        '<div class="send-err">' + esc(historyQr.err || 'Не удалось получить квитанцию') + '</div>' +
+        '<div class="qr-actions top-gap"><button type="button" class="btn btn-primary" data-direct-act="showQr" data-key="' + esc(r.key) + '"' +
+        (directActionBusy ? ' disabled' : '') + '>Попробовать ещё раз</button></div></div>';
+    }
+    var file = esc(cardQrName(r));
+    var qrData = esc(historyQr.qrDataUrl);
+    var busyPdf = directActionBusy === 'pdf:' + r.key;
+    var busyEmail = directActionBusy === 'email:' + r.key;
+    var dis = directActionBusy ? ' disabled' : '';
+    return '<div class="history-qr"><div class="history-qr-head"><b>' + esc(r.label || 'Путешественник') +
+      ' — QR-код по заявке № ' + esc(r.ywbh) + '</b>' +
+      '<button type="button" class="btn btn-small btn-ghost" data-direct-act="hideHistoryQr">Скрыть</button></div>' +
+      '<div class="qr-result">' +
+      '<a class="qr-frame" href="' + qrData + '" download="' + file + '" title="Скачать QR-код (PNG)">' +
+      '<img src="' + qrData + '" alt="QR-код NIA: ' + esc(r.name || '') + '" width="228" height="228"></a>' +
+      '<div class="qr-side"><p class="qr-lead">Этот QR-код относится к уже отправленной карте (' + esc(r.name || '') + ', въезд ' +
+      esc(r.entryDateHuman || fmtDateHuman(r.entryDate)) + ').</p>' +
+      '<div class="qr-actions">' +
+      '<a class="btn btn-primary" href="' + qrData + '" download="' + file + '">Скачать QR (PNG)</a>' +
+      '<button type="button" class="btn" data-direct-act="hpdf" data-key="' + esc(r.key) + '"' + dis + '>' + (busyPdf ? 'Получаем PDF…' : 'PDF-квитанция (NIA)') + '</button>' +
+      '<button type="button" class="btn" data-direct-act="hemail" data-key="' + esc(r.key) + '"' + dis + '>' + (busyEmail ? 'Отправляем…' : 'Отправить на email') + '</button>' +
+      '</div><p class="hint">Email для квитанции: <b>' + esc(r.email || '—') + '</b></p></div></div></div>';
+  }
+
+  function renderHistory() {
+    var det = $('sentHistory'), sum = $('sentHistorySummary'), host = $('sentHistoryList');
+    if (!det || !host) return;
+    det.hidden = sentRecords.length === 0;
+    if (!sentRecords.length) {
+      host.innerHTML = '';
+      if (sum) sum.textContent = 'Ранее отправлено';
+      return;
+    }
+    if (sum) sum.textContent = 'Ранее отправлено (' + sentRecords.length + ')';
+    var loadingKey = historyQr && historyQr.status === 'loading' ? historyQr.key : '';
+    var html = '';
+    sentRecords.forEach(function (r) {
+      var when = r.entryDateHuman || fmtDateHuman(r.entryDate);
+      var sentAt = formatSentAt(r.sentAt);
+      var loading = loadingKey === r.key;
+      html += '<div class="history-row"><div class="history-info"><b>' + esc(r.label || 'Путешественник') + '</b> ' +
+        '<span class="muted">· ' + esc(r.name || '') + '</span>' +
+        '<div class="small muted">Въезд ' + esc(when) + ' · заявка № ' + esc(r.ywbh) + (sentAt ? ' · отправлено ' + esc(sentAt) : '') + '</div></div>' +
+        '<button type="button" class="btn btn-small" data-direct-act="showQr" data-key="' + esc(r.key) + '"' + (loadingKey ? ' disabled' : '') + '>' +
+        (loading ? 'Получаем QR…' : 'Показать QR') + '</button></div>';
+      if (historyQr && historyQr.key === r.key) html += renderHistoryQr(r);
+    });
+    host.innerHTML = html;
+  }
+
+  function updateSendUi() {
+    var btn = $('sendBtn'), note = $('sendNote'), allDone = $('allDone');
+    if (!btn) return;
+    var v = validateAll(cfg);
+    var total = cfg.travelers.length;
+    var unsent = nextUnsentIndex();
+    var live = cfg.mode === 'live';
+    var lcards = getLiveCards();
+    var activeLive = lcards.length > 0;
+    var histCount = 0;
+    cfg.travelers.forEach(function (t) { if (sentRecordFor(travelerKey(t))) histCount++; });
+    if (!live) {
+      btn.hidden = false;
+      btn.disabled = directBusy || !v.allOk;
+      btn.textContent = 'Проверить без отправки';
+      note.textContent = v.allOk
+        ? 'Тренировка: запрос в NIA не отправится, QR-кода не будет — только сводка и контрольные проверки.'
+        : 'Кнопка станет активной, когда все проверки выше станут зелёными.';
+    } else {
+      var showBtn = !activeLive && unsent >= 0;
+      btn.hidden = !showBtn;
+      btn.disabled = directBusy || !v.allOk;
+      btn.textContent = 'Отправить в NIA и получить QR-код';
+      if (showBtn) {
+        if (!v.allOk) {
+          var n = v.global.length + v.byTraveler.reduce(function (a, x) { return a + x.length; }, 0);
+          note.textContent = 'Кнопка станет активной, когда все проверки выше станут зелёными (осталось проблем: ' + n + ').';
+        } else {
+          var t = cfg.travelers[unsent];
+          var who = (t.label || ('Путешественник ' + (unsent + 1))) + ' — ' + t.surname + ' ' + t.given;
+          note.textContent = histCount > 0
+            ? 'Следующий на отправку: ' + who + '. Уже отправленные — в «Ранее отправлено».'
+            : 'Одно нажатие: шифруем, отправляем в NIA и показываем QR-код. Будет отправлен: ' + who + '. Нажимайте в день поездки, когда готовы отправить карту.';
+        }
+      } else if (activeLive) {
+        note.textContent = directBusy
+          ? 'Идёт отправка в NIA — не закрывайте страницу…'
+          : (unsent < 0 ? 'Все путешественники отправлены.' : 'Следующий шаг — в карточке ниже.');
+      } else {
+        note.textContent = '';
+      }
+    }
+    var allRecorded = total > 0 && unsent < 0;
+    var cardsOk = lcards.every(function (c) { return c.status === 'success'; });
+    var showDone = live && !directBusy && allRecorded && cardsOk;
+    if (allDone) {
+      allDone.hidden = !showDone;
+      if (!showDone) {
+        allDone.innerHTML = '';
+      } else if (lcards.length) {
+        allDone.innerHTML = '<b>✓ Все путешественники готовы (' + total + ' из ' + total + ').</b> QR-коды — в карточках выше; их также можно открыть в разделе «Ранее отправлено».';
+      } else {
+        allDone.innerHTML = '<b>✓ Все путешественники уже отправлены (' + total + ' из ' + total + ').</b> QR-коды можно открыть в разделе «Ранее отправлено» ниже — повторно отправлять карту не нужно.';
+      }
+    }
+  }
+
+  function renderDirect() {
+    if (!$('sendBtn')) return;
+    pruneDirectCards();
+    var results = $('sendResults');
+    if (results) results.innerHTML = directCards.map(renderSendCard).join('');
+    updateSendUi();
+    renderHistory();
+    var det = $('sentHistory');
+    if (det && !historyAutoOpened && cfg.mode === 'live' && !directBusy && sentRecords.length &&
+      nextUnsentIndex() < 0 && getLiveCards().length === 0) {
+      det.open = true;
+      historyAutoOpened = true;
+    }
+  }
+
+  function runDryCheck() {
+    if (directBusy) return;
+    var v = validateAll(cfg);
+    var snap = JSON.parse(JSON.stringify(cfg));
+    var blocks = snap.travelers.map(function (t, i) {
+      var errors = (v.global || []).concat(v.byTraveler[i] || []);
+      var checks = [], summary = null;
+      try {
+        if (!window.NiaApi) throw new Error('не загружен модуль nia-api.js');
+        var p = window.NiaApi.buildFinalPayload(snap, t);
+        var res = window.NiaApi.checkPayload(p, snap, t);
+        checks = res.items;
+        summary = window.NiaApi.summarizePayload(p);
+      } catch (e) {
+        errors.push('Не удалось собрать запрос: ' + (e && e.message ? e.message : e));
+      }
+      return {
+        label: t.label || ('Путешественник ' + (i + 1)),
+        name: ((t.surname || '') + ' ' + (t.given || '')).trim(),
+        errors: errors, checks: checks, summary: summary
+      };
+    });
+    var okAll = blocks.every(function (x) {
+      return !x.errors.length && x.checks.length > 0 && x.checks.every(function (c) { return c.ok; });
+    });
+    var card = { mode: 'dry', status: 'dry', key: 'dry', travelers: blocks };
+    directCards = directCards.filter(function (c) { return c.mode !== 'dry'; });
+    directCards.push(card);
+    renderDirect();
+    scrollDirectCard('dry');
+    toast(okAll ? 'Тренировка: проверки пройдены, в NIA ничего не отправлено.' : 'Тренировка: есть проблемы — смотрите карточку проверки.', okAll ? 'ok' : 'err');
+  }
+
+  function onSendClick() {
+    if (directBusy) return;
+    var v = validateAll(cfg);
+    if (!v.allOk) {
+      renderChecklist();
+      toast('Сначала исправьте проблемы в данных — список проверок в разделе 4.', 'err');
+      var cl = $('checklist');
+      if (cl && cl.scrollIntoView) cl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (cfg.mode !== 'live') { runDryCheck(); return; }
+    var idx = nextUnsentIndex();
+    if (idx >= 0) sendTraveler(idx);
+  }
+
+  function fetchReceiptIntoCard(card) {
+    function failed(err) {
+      card.status = 'receipt_error';
+      card.err = apiErrText(err);
+      directBusy = false;
+      renderDirect();
+      scrollDirectCard(card.key);
+      toast('Карта отправлена, но QR-код не получен. Не отправляйте карту повторно — нажмите «Получить QR-код ещё раз».', 'err');
+    }
+    if (!window.NiaApi) { failed(new Error('не загружен модуль nia-api.js')); return; }
+    window.NiaApi.getReceipt(card.param).then(function (list) {
+      var item = list && list[0];
+      var qrText = item && item.qrCode;
+      if (!qrText) { failed(new Error('NIA не вернул QR-код в квитанции')); return; }
+      try {
+        card.qrDataUrl = window.NiaApi.renderQrDataUrl(qrText, 760);
+      } catch (e) { failed(e); return; }
+      card.status = 'success';
+      card.err = '';
+      directBusy = false;
+      renderDirect();
+      scrollDirectCard(card.key);
+      toast('QR-код готов: ' + card.name, 'ok');
+    }, failed);
+  }
+
+  function sendTraveler(index) {
+    if (directBusy) return;
+    var v = validateAll(cfg);
+    if (!v.allOk) {
+      renderChecklist();
+      toast('Сначала исправьте проблемы в данных — список проверок в разделе 4.', 'err');
+      return;
+    }
+    var t = cfg.travelers[index];
+    if (!t) return;
+    var key = travelerKey(t);
+    var label = t.label || ('Путешественник ' + (index + 1));
+    var name = t.surname + ' ' + t.given;
+    if (!window.NiaApi) {
+      directCards.push({
+        mode: 'live', status: 'error', key: key, index: index, label: label, name: name, surname: t.surname,
+        idNumber: t.idNumber, email: t.email, entryDate: cfg.entry.date, ywbh: '', param: null,
+        qrDataUrl: '', err: 'Не загружен модуль отправки (nia-api.js). Обновите страницу или используйте запасной способ через сайт NIA.',
+        rejected: false, uncertain: false
+      });
+      renderDirect();
+      return;
+    }
+    var existing = sentRecordFor(key);
+    if (existing) {
+      var okDup = window.confirm('Этот путешественник уже отправлен (заявка № ' + existing.ywbh + ').\n\nВсё равно отправить ещё раз? NIA создаст дубликат, а старый QR-код останется в истории.');
+      if (!okDup) return;
+    }
+    persist(true);
+    var snap = JSON.parse(JSON.stringify(cfg));
+    var ts = snap.travelers[index];
+    if (!ts) return;
+    var card = {
+      mode: 'live', status: 'sending', stage: 'save', key: key, index: index, label: label, name: name,
+      surname: t.surname, idNumber: t.idNumber, email: t.email, birthDate: t.birthDate, entryDate: cfg.entry.date,
+      ywbh: '', param: null, qrDataUrl: '', err: '', rejected: false, uncertain: false
+    };
+    directCards.push(card);
+    directBusy = true;
+    renderDirect();
+    scrollDirectCard(key);
+    window.NiaApi.saveApplication(snap, ts).then(function (saved) {
+      card.ywbh = saved.ywbh;
+      card.param = saved.param;
+      card.email = saved.email || card.email;
+      card.stage = 'receipt';
+      upsertSentRecord({
+        key: key, label: label, name: name, surname: card.surname, idNumber: card.idNumber, email: card.email,
+        birthDate: card.birthDate, entryDate: card.entryDate, entryDateHuman: fmtDateHuman(card.entryDate),
+        ywbh: saved.ywbh, lrrMdNumberThree: saved.lrrMdNumberThree, sentAt: new Date().toISOString()
+      });
+      historyQr = null;
+      renderDirect();
+      fetchReceiptIntoCard(card);
+    }, function (err) {
+      card.status = 'error';
+      card.stage = 'save';
+      card.err = apiErrText(err);
+      card.rejected = !!(err && err.code != null && !err.noYwbh);
+      card.uncertain = !card.rejected;
+      directBusy = false;
+      renderDirect();
+      scrollDirectCard(key);
+      toast(card.rejected ? 'NIA не принял карту — смотрите карточку с ошибкой.' : 'Не удалось подтвердить отправку. Проверьте карточку с ошибкой и не отправляйте карту повторно без проверки.', 'err');
+    });
+  }
+
+  function retryReceiptCard(card) {
+    if (!card || directBusy || directActionBusy || !card.param || card.status === 'sending') return;
+    card.status = 'sending';
+    card.stage = 'receipt';
+    card.err = '';
+    directBusy = true;
+    renderDirect();
+    scrollDirectCard(card.key);
+    fetchReceiptIntoCard(card);
+  }
+
+  function retrySaveCard(card) {
+    if (!card || directBusy || directActionBusy) return;
+    var v = validateAll(cfg);
+    if (!v.allOk) {
+      renderChecklist();
+      toast('Сначала исправьте проблемы в данных — список проверок в разделе 4.', 'err');
+      return;
+    }
+    if (card.uncertain) {
+      var ok = window.confirm('Прошлая попытка не подтвердилась.\n\nНажимайте OK, только если вы проверили почту или сайт NIA и уверены, что заявка НЕ создана. Иначе нажмите «Отмена»: повторная отправка может создать дубликат.');
+      if (!ok) return;
+    }
+    var idx = -1;
+    for (var i = 0; i < cfg.travelers.length; i++) if (travelerKey(cfg.travelers[i]) === card.key) { idx = i; break; }
+    if (idx < 0 && card.index != null && cfg.travelers[card.index]) idx = card.index;
+    directCards = directCards.filter(function (c) { return c !== card; });
+    if (idx < 0) { renderDirect(); return; }
+    sendTraveler(idx);
+  }
+
+  function downloadPdfFor(target) {
+    if (directActionBusy) return;
+    if (!window.NiaApi || !target || !target.param) return;
+    directActionBusy = 'pdf:' + target.key;
+    renderDirect();
+    window.NiaApi.downloadReceiptPdf(target.param).then(function (b64) {
+      downloadBase64File(b64, cardPdfName(target), 'application/pdf');
+      toast('PDF-квитанция скачана.', 'ok');
+    }, function (err) {
+      toast('Не удалось получить PDF: ' + apiErrText(err), 'err');
+    }).then(finishAction, finishAction);
+  }
+  function emailFor(target) {
+    if (directActionBusy) return;
+    if (!window.NiaApi || !target || !target.param) return;
+    if (!target.email) { toast('Не указан email для квитанции.', 'err'); return; }
+    directActionBusy = 'email:' + target.key;
+    renderDirect();
+    window.NiaApi.sendReceiptEmail(target.param, target.email).then(function () {
+      toast('Квитанция отправлена на ' + target.email + '.', 'ok');
+    }, function (err) {
+      toast('Не удалось отправить на email: ' + apiErrText(err), 'err');
+    }).then(finishAction, finishAction);
+  }
+  function finishAction() {
+    directActionBusy = '';
+    renderDirect();
+  }
+  function historyTarget(key) {
+    var r = sentRecordFor(key);
+    if (!r) return null;
+    return {
+      key: r.key, surname: r.surname, idNumber: r.idNumber, email: r.email,
+      param: { ywbh: r.ywbh, lrrMdNumberThree: r.lrrMdNumberThree }
+    };
+  }
+  function showHistoryQr(key) {
+    if (historyQr && historyQr.status === 'loading') return;
+    var rec = sentRecordFor(key);
+    if (!rec) return;
+    if (!window.NiaApi) {
+      historyQr = { key: key, status: 'error', err: 'Не загружен модуль отправки (nia-api.js). Обновите страницу.', qrDataUrl: '' };
+      renderDirect();
+      return;
+    }
+    historyQr = { key: key, status: 'loading', err: '', qrDataUrl: '' };
+    var det = $('sentHistory');
+    if (det) det.open = true;
+    renderDirect();
+    scrollHistoryQr();
+    window.NiaApi.getReceipt({ ywbh: rec.ywbh, lrrMdNumberThree: rec.lrrMdNumberThree }).then(function (list) {
+      var qrText = list && list[0] && list[0].qrCode;
+      if (!qrText) throw new Error('NIA не вернул QR-код в квитанции');
+      var url = window.NiaApi.renderQrDataUrl(qrText, 760);
+      if (!historyQr || historyQr.key !== key) return;
+      historyQr = { key: key, status: 'success', err: '', qrDataUrl: url };
+      renderDirect();
+    }).catch(function (err) {
+      if (!historyQr || historyQr.key !== key) return;
+      historyQr = { key: key, status: 'error', err: apiErrText(err), qrDataUrl: '' };
+      renderDirect();
+      toast('Не удалось получить QR-код: ' + apiErrText(err), 'err');
+    });
+  }
+
+  function onDirectClick(ev) {
+    var btn = ev.target.closest ? ev.target.closest('[data-direct-act]') : null;
+    if (!btn) return;
+    var act = btn.getAttribute('data-direct-act');
+    var key = btn.getAttribute('data-key') || '';
+    if (act === 'next') {
+      ev.preventDefault();
+      if (directBusy || directActionBusy) return;
+      var idx = nextUnsentIndex();
+      if (idx >= 0) sendTraveler(idx);
+    } else if (act === 'retrySave') {
+      ev.preventDefault();
+      retrySaveCard(cardByKey(key));
+    } else if (act === 'retryReceipt') {
+      ev.preventDefault();
+      retryReceiptCard(cardByKey(key));
+    } else if (act === 'pdf') {
+      ev.preventDefault();
+      var c = cardByKey(key);
+      if (c && c.param) downloadPdfFor(c);
+    } else if (act === 'email') {
+      ev.preventDefault();
+      var c2 = cardByKey(key);
+      if (c2 && c2.param) emailFor(c2);
+    } else if (act === 'openFallback') {
+      ev.preventDefault();
+      var fd = $('fallbackDetails');
+      if (fd) {
+        fd.open = true;
+        if (fd.scrollIntoView) { try { fd.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { fd.scrollIntoView(); } }
+      }
+    } else if (act === 'showQr') {
+      ev.preventDefault();
+      if (directActionBusy) return;
+      showHistoryQr(key);
+    } else if (act === 'hideHistoryQr') {
+      ev.preventDefault();
+      historyQr = null;
+      renderDirect();
+    } else if (act === 'hpdf' || act === 'hemail') {
+      ev.preventDefault();
+      var target = historyTarget(key);
+      if (!target) return;
+      if (act === 'hpdf') downloadPdfFor(target); else emailFor(target);
+    }
+  }
+
   function bindEvents() {
     document.addEventListener('click', function (ev) {
       var routeBtn = ev.target.closest ? ev.target.closest('[data-route]') : null;
@@ -2238,6 +2913,8 @@
       applyQuick(btn.getAttribute('data-quick'));
     });
     $('modeDry').addEventListener('change', onModeChange);
+    $('sendBtn').addEventListener('click', onSendClick);
+    $('directBox').addEventListener('click', onDirectClick);
 
     $('entryDate').addEventListener('input', function () { cfg.entry.date = this.value; refreshLight(); scheduleSave(); });
     $('entryPurpose').addEventListener('change', function () { cfg.entry.purpose = this.value; refreshLight(); scheduleSave(); });
@@ -2384,7 +3061,7 @@
       renderChecklist();
       var v = validateAll(cfg);
       if (v.allOk) {
-        toast('Сохранено в этом браузере. Все проверки пройдены' + (cfg.mode === 'live' ? ' — можно открывать сайт NIA и нажимать кнопку «Заполнить карту NIA».' : ' (тренировка: запрос в NIA не отправится).'), 'ok');
+        toast('Сохранено в этом браузере. Все проверки пройдены' + (cfg.mode === 'live' ? ' — можно нажимать «Отправить в NIA и получить QR-код» в разделе 4.' : ' (тренировка: запрос в NIA не отправится).'), 'ok');
       } else {
         toast('Сохранено, но есть проблемы в данных — смотрите список проверок в разделе 4.', 'err');
         $('checklist').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2416,10 +3093,12 @@
           if (!raw || typeof raw !== 'object' || !Array.isArray(raw.travelers)) throw new Error('это не файл настроек NIA Arrival');
           cfg = normalizeConfig(raw);
           cfg.mode = 'live';
+          directCards = [];
+          historyQr = null;
           syncControls();
           persist(true);
           updateBookmarklet();
-          toast('JSON загружен. Отправка включена: кнопка на сайте NIA отправит карту и покажет QR-код. Для проверки без отправки поставьте галочку в разделе 4 «Проверка и запуск» → «Тренировка».', 'ok');
+          toast('JSON загружен. Отправка включена: кнопка «Отправить в NIA и получить QR-код» в разделе 4 отправит карту и покажет QR-код. Для проверки без отправки поставьте галочку «Тренировка».', 'ok');
         } catch (e) {
           toast('Не удалось загрузить JSON: ' + (e && e.message ? e.message : e), 'err');
         }
@@ -2428,13 +3107,19 @@
     });
 
     $('resetBtn').addEventListener('click', function () {
-      if (!window.confirm('Сбросить ВСЕ данные (путешественников, фото, подписи, адрес) в этом браузере?')) return;
-      try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+      if (!window.confirm('Сбросить ВСЕ данные в этом браузере: путешественников, фото, подписи, адрес и историю отправок?')) return;
+      try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(SENT_KEY); } catch (e) { /* ignore */ }
       cfg = defaultConfig();
       lastSaved = null;
+      sentRecords = [];
+      directCards = [];
+      historyQr = null;
+      historyAutoOpened = false;
+      directBusy = false;
+      directActionBusy = '';
       syncControls();
       persist(true);
-      toast('Данные удалены из этого браузера.', 'ok');
+      toast('Данные и история отправок удалены из этого браузера.', 'ok');
     });
 
     window.addEventListener('beforeunload', function () {
@@ -2453,6 +3138,12 @@
       // Keep the stored copy in sync with the normalized model (e.g. detected entry route / port).
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) { /* ignore quota */ }
     }
+    sentRecords = loadSentRecords();
+    directCards = [];
+    directBusy = false;
+    directActionBusy = '';
+    historyQr = null;
+    historyAutoOpened = false;
     bindEvents();
     initSearchSelects();
     updateBookmarklet();
