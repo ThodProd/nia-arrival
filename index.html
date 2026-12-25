@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>NIA Arrival Card — помощник заполнения</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314306b'/%3E%3Ctext x='32' y='42' font-family='Segoe UI,Arial' font-size='26' font-weight='700' fill='%23fff' text-anchor='middle'%3ENIA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20261225-3">
 </head>
 <body>
 <header class="hero">
@@ -31,7 +31,7 @@
       <span class="num" aria-hidden="true">0</span>
       <h2 id="routeTitle">Откуда вы заезжаете в Китай?</h2>
     </div>
-    <p class="hint route-lead">Нажмите на свой погранпереход — в разделе 2 «Въезд в Китай» сразу подставятся регион, КПП и способ въезда (это же написано в списке под кнопками). Кнопки-подсказки у списков ниже подписаны, что именно они вставляют: после выбора маршрута они переключатся на провинцию и город этого направления — нажмите на нужную, чтобы подставить значение. Если вашего перехода нет в списке — нажмите «Другое» и заполните раздел 2 вручную.</p>
+    <p class="hint route-lead">Нажмите на свой погранпереход — в разделе 2 «Въезд в Китай» сразу подставятся регион, КПП и способ въезда, а списки ниже ограничатся регионом этого маршрута (в транзите останутся все города). Если вашего перехода нет в списке — нажмите «Другое»: все списки снова покажут все регионы и города. В списках регионов, городов и КПП есть поиск по-русски, по-английски и по-китайски.</p>
     <div id="routeButtons" class="route-groups" role="group" aria-label="Популярные погранпереходы"></div>
     <p class="route-note" id="routeNote" role="status" aria-live="polite"></p>
   </section>
@@ -92,22 +92,22 @@
       </label>
     </div>
     <div class="grid grid-2">
-      <label class="field req">
+      <div class="field req">
         <span>Регион (город) въезда в КНР</span>
         <div class="quick-row">
-          <select id="entryCity"></select>
+          <select id="entryCity" aria-label="Регион (город) въезда в КНР"></select>
           <button type="button" class="quick-btn" id="qEntryCity" data-quick="entryCity" title="Подставить регион въезда"><span class="qb-cap">Регион въезда</span><span class="qb-val">Хуньчунь</span></button>
         </div>
-      </label>
-      <label class="field req">
+      </div>
+      <div class="field req">
         <span>КПП въезда</span>
         <div class="quick-row">
-          <select id="entryPort"></select>
+          <select id="entryPort" aria-label="КПП въезда"></select>
           <button type="button" class="quick-btn" id="qEntryPort" data-quick="entryPort" title="Подставить КПП въезда"><span class="qb-cap">КПП въезда</span><span class="qb-val">Хуньчунь</span></button>
         </div>
-      </label>
+      </div>
     </div>
-    <p class="hint">В списках китайские названия показаны так, как они называются в форме NIA, а в скобках — по-русски и латиницей (пиньинь). Регион въезда можно выбрать любой из списка; по умолчанию стоит наш — «Хуньчунь / Яньбянь-Корейский автономный округ» (в NIA: 延边朝鲜族自治州, 222400). Для автобуса Владивосток → Хуньчунь: способ въезда «Автомобиль / автобус», КПП «Хуньчунь». Безвизовый въезд для граждан РФ (правило 720, sblxdm=11) применяется автоматически — виза не нужна.</p>
+    <p class="hint">В списках китайские названия показаны так, как они называются в форме NIA, а в скобках — по-русски и латиницей (пиньинь). В каждом списке регионов, городов и КПП есть строка поиска: ищите по-русски, по-английски или по-китайски (можно вводить и код). При выбранном маршруте список региона въезда содержит только этот регион, провинция — только провинцию маршрута, а город назначения — города этой провинции; в списках транзита всегда все города. Чтобы выбирать любые регионы, нажмите «Другое» вверху. Безвизовый въезд для граждан РФ (правило 720, sblxdm=11) применяется автоматически — виза не нужна.</p>
   </section>
 
   <section class="card" id="secStay">
@@ -116,20 +116,20 @@
       <h2>Пребывание в Китае</h2>
     </div>
     <div class="grid grid-2 stay-top-grid">
-      <label class="field req">
+      <div class="field req">
         <span>Провинция (первый адрес пребывания)</span>
         <div class="quick-row">
-          <select id="stayProvince"></select>
+          <select id="stayProvince" aria-label="Провинция (первый адрес пребывания)"></select>
           <button type="button" class="quick-btn" id="qStayProvince" data-quick="stayProvince" title="Подставить провинцию"><span class="qb-cap">Провинция</span><span class="qb-val">Цзилинь</span></button>
         </div>
-      </label>
-      <label class="field req">
+      </div>
+      <div class="field req">
         <span>Город назначения (где вы остаётесь дольше всего) — в скобках русское и латинское название</span>
         <div class="quick-row">
-          <select id="stayCity"></select>
+          <select id="stayCity" aria-label="Город назначения"></select>
           <button type="button" class="quick-btn" id="qStayCity" data-quick="stayCity" title="Подставить город назначения"><span class="qb-cap">Город назначения</span><span class="qb-val">Хуньчунь</span></button>
         </div>
-      </label>
+      </div>
     </div>
     <label class="field req">
       <span>Полный адрес отеля (латиницей или иероглифами)</span>
@@ -137,27 +137,27 @@
     </label>
     <p class="address-hint"><b>Только один отель в одном городе.</b> Не перечисляйте в адресе другие города и отели, даже если планируете провести в них примерно половину поездки: для NIA нужен один адрес пребывания — отель в городе назначения выше. Остальные города, где вы останавливаетесь, укажите в «Городах транзита / переезда» ниже.</p>
     <div class="grid grid-3 top-gap">
-      <label class="field">
+      <div class="field">
         <span>Город транзита / переезда 1 (в Китае)</span>
         <div class="quick-row">
-          <select id="transit1" aria-label="Город транзита 1"></select>
+          <select id="transit1" aria-label="Город транзита / переезда 1"></select>
           <button type="button" class="quick-btn" id="qTransit1" data-quick="transit1" title="Подставить город транзита"><span class="qb-cap">Транзит 1</span><span class="qb-val">Хуньчунь</span></button>
         </div>
-      </label>
-      <label class="field">
+      </div>
+      <div class="field">
         <span>Город транзита / переезда 2</span>
         <div class="quick-row">
-          <select id="transit2" aria-label="Город транзита 2"></select>
+          <select id="transit2" aria-label="Город транзита / переезда 2"></select>
           <button type="button" class="quick-btn" id="qTransit2" data-quick="transit2" title="Подставить город транзита"><span class="qb-cap">Транзит 2</span><span class="qb-val">Хуньчунь</span></button>
         </div>
-      </label>
-      <label class="field">
+      </div>
+      <div class="field">
         <span>Город транзита / переезда 3</span>
         <div class="quick-row">
-          <select id="transit3" aria-label="Город транзита 3"></select>
+          <select id="transit3" aria-label="Город транзита / переезда 3"></select>
           <button type="button" class="quick-btn" id="qTransit3" data-quick="transit3" title="Подставить город транзита"><span class="qb-cap">Транзит 3</span><span class="qb-val">Хуньчунь</span></button>
         </div>
-      </label>
+      </div>
     </div>
     <p class="hint">Если поездка проходит через несколько городов, укажите здесь остальные города (до 3, необязательно) — они заполнятся в NIA в поле «Города транзита в Китае» (在华经停城市, <code>jtcs</code>). Город назначения выше — тот, где вы остаётесь дольше всего. Если город один — оставьте «— нет —».</p>
     <div class="row-between">
@@ -258,9 +258,7 @@
     </div>
     <div class="modal-body">
       <div class="pe-toolbar">
-        <div class="pe-group" role="group" aria-label="Сторона разворота">
-          <button type="button" class="btn btn-small" data-side="left">Левая страница</button>
-          <button type="button" class="btn btn-small" data-side="right">Правая страница</button>
+        <div class="pe-group" role="group" aria-label="Рамка">
           <button type="button" class="btn btn-small" data-side="full">Весь разворот</button>
         </div>
         <div class="pe-group">
@@ -281,7 +279,7 @@
           </div>
         </div>
       </div>
-      <p class="hint pe-tip">Выберите сторону разворота (или подвиньте рамку): в рамку попадёт фото для NIA и область для распознавания. Можно тянуть за углы, двигать рамку и рисовать новую на пустом месте. Фото автоматически сжимается до 100 КБ (JPEG).</p>
+      <p class="hint pe-tip">Подвиньте рамку или нарисуйте новую: в рамку попадёт фото для NIA и область для распознавания. Можно тянуть за углы, двигать рамку; кнопка «Весь разворот» возвращает рамку на всё фото. Фото автоматически сжимается до 100 КБ (JPEG).</p>
       <div class="pe-ocr">
         <div class="pe-ocr-head">
           <b>Распознавание паспорта</b>
@@ -317,8 +315,8 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="regions.js"></script>
-<script src="passport.js"></script>
-<script src="app.js"></script>
+<script src="regions.js?v=20261225-3"></script>
+<script src="passport.js?v=20261225-3"></script>
+<script src="app.js?v=20261225-3"></script>
 </body>
 </html>

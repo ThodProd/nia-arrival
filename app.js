@@ -98,6 +98,20 @@
   var toastTimer = null;
   var lastSaved = null;
 
+  // Native selects replaced by searchable comboboxes (search works across Chinese, Russian and English).
+  var SEARCHABLE_IDS = ['entryCity', 'entryPort', 'stayProvince', 'stayCity', 'transit1', 'transit2', 'transit3'];
+  var SEARCH_LABELS = {
+    entryCity: 'Регион (город) въезда в КНР',
+    entryPort: 'КПП въезда',
+    stayProvince: 'Провинция (первый адрес пребывания)',
+    stayCity: 'Город назначения',
+    transit1: 'Город транзита / переезда 1',
+    transit2: 'Город транзита / переезда 2',
+    transit3: 'Город транзита / переезда 3'
+  };
+  var SS = {};
+  var ssOpenId = null;
+
   var $ = function (id) { return document.getElementById(id); };
 
   // ---------------------------------------------------------------- utils
@@ -188,6 +202,11 @@
   function routeById(id) {
     for (var i = 0; i < ROUTE_PRESETS.length; i++) if (ROUTE_PRESETS[i].id === String(id)) return ROUTE_PRESETS[i];
     return null;
+  }
+  // When a specific route is selected, its entry region/province/city lists are locked to that
+  // direction; «Другое» (other / null here) shows all regions and cities as before.
+  function activeRouteFilter() {
+    return routeById(cfg && cfg.entry && cfg.entry.route);
   }
   function routeLabel(p) { return p ? p.from + ' → ' + p.to : ''; }
   function transportLabel(code) {
@@ -343,6 +362,10 @@
       exitDefined: rs.exitDefined === '1' ? '1' : '0'
     };
     syncStay(c);
+    // A route preset only makes sense while the stay province matches its region; otherwise keep
+    // the saved destination and treat the entry as manual («Другое») so no user data is overwritten.
+    var routePreset = routeById(c.entry.route);
+    if (routePreset && c.stay.provinceCode !== routePreset.stayProvince) c.entry.route = 'other';
 
     var arr = Array.isArray(raw.travelers) ? raw.travelers : def.travelers;
     c.travelers = arr.slice(0, MAX_TRAVELERS).map(normalizeTraveler);
@@ -434,6 +457,20 @@
 
   // ---------------------------------------------------------------- rendering
 
+  function allEntryCitiesHtml() {
+    return REGIONS.provinces.map(function (p) {
+      var cities = provinceCities(p);
+      return '<optgroup label="' + esc(placeLabel(p)) + '">' + cities.map(function (c) {
+        var o = c.code === ENTRY_CITY.code ? ENTRY_CITY : c;
+        return '<option value="' + esc(o.code) + '">' + esc(placeLabel(o)) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+  }
+  function allStayProvincesHtml() {
+    return REGIONS.provinces.map(function (p) {
+      return '<option value="' + esc(p.code) + '">' + esc(placeLabel(p)) + '</option>';
+    }).join('');
+  }
   function buildStaticSelects() {
     $('entryPurpose').innerHTML = PURPOSES.map(function (p) {
       return '<option value="' + esc(p.value) + '">' + esc(p.label) + '</option>';
@@ -441,16 +478,7 @@
     $('entryTransport').innerHTML = TRANSPORTS.map(function (p) {
       return '<option value="' + esc(p.value) + '">' + esc(p.label) + '</option>';
     }).join('');
-    $('entryCity').innerHTML = REGIONS.provinces.map(function (p) {
-      var cities = provinceCities(p);
-      return '<optgroup label="' + esc(placeLabel(p)) + '">' + cities.map(function (c) {
-        var o = c.code === ENTRY_CITY.code ? ENTRY_CITY : c;
-        return '<option value="' + esc(o.code) + '">' + esc(placeLabel(o)) + '</option>';
-      }).join('') + '</optgroup>';
-    }).join('');
-    $('stayProvince').innerHTML = REGIONS.provinces.map(function (p) {
-      return '<option value="' + esc(p.code) + '">' + esc(placeLabel(p)) + '</option>';
-    }).join('');
+    // Transit lists always contain all cities (even when an entry route is selected).
     var cityOpts = '<option value="">— нет —</option>' + REGIONS.provinces.map(function (p) {
       return '<optgroup label="' + esc(placeLabel(p)) + '">' + provinceCities(p).map(function (c) {
         return '<option value="' + esc(c.code) + '">' + esc(placeLabel(c)) + '</option>';
@@ -460,6 +488,282 @@
       var sel = $(id);
       if (sel) sel.innerHTML = cityOpts;
     });
+  }
+
+  // ---------------------------------------------------------------- searchable selects
+  // Every long list (entry region/port, stay province/city, transit) keeps its native <select>
+  // hidden for the app logic, while the user sees a searchable combobox. Search matches Russian,
+  // English and Chinese names (plus the numeric code), case-insensitively and loosely for
+  // Russian ё/й/э and ь/ъ so «Хунчунь», «Хейхе», «Hunchun» and «珲春» all work.
+
+  // County-level border cities are listed in NIA under their prefecture (e.g. Hunchun under
+  // Yanbian, Suifenhe under Mudanjiang), so add the popular Russian/English/Chinese names as
+  // search aliases to keep them findable in every list.
+  var SEARCH_ALIASES = {
+    '222400': 'Хуньчунь Hunchun 珲春',
+    '231000': 'Суйфэньхэ Suifenhe 绥芬河 Дуннин Dongning 东宁',
+    '230300': 'Мишань Mishan 密山',
+    '230800': 'Фуюань Fuyuan 抚远 Тунцзян Tongjiang 同江',
+    '230500': 'Жаохэ Raohe 饶河',
+    '231100': 'Хэйхэ Heihe 黑河'
+  };
+  function searchNorm(s) {
+    return String(s == null ? '' : s).toLowerCase()
+      .replace(/ё/g, 'е').replace(/й/g, 'и').replace(/э/g, 'е')
+      .replace(/[ьъ]/g, '')
+      .replace(/[\s\u00a0]+/g, ' ')
+      .trim();
+  }
+  function ssHay(value, text, group) {
+    return searchNorm(text + ' ' + group + ' ' + value + ' ' + (SEARCH_ALIASES[value] || ''));
+  }
+  function ssCollectItems(select) {
+    var items = [], group = '';
+    Array.prototype.forEach.call(select.children, function (node) {
+      if (node.tagName === 'OPTGROUP') {
+        group = node.label || '';
+        Array.prototype.forEach.call(node.children, function (o) {
+          if (o.tagName !== 'OPTION') return;
+          items.push({
+            value: o.value, text: o.textContent, group: group, disabled: !!o.disabled,
+            hay: ssHay(o.value, o.textContent, group)
+          });
+        });
+      } else if (node.tagName === 'OPTION') {
+        items.push({
+          value: node.value, text: node.textContent, group: '', disabled: !!node.disabled,
+          hay: ssHay(node.value, node.textContent, '')
+        });
+      }
+    });
+    return items;
+  }
+  function isCoarsePointer() {
+    try { return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (e) { return false; }
+  }
+  function initSearchSelects() {
+    SEARCHABLE_IDS.forEach(function (id) {
+      var sel = $(id);
+      if (!sel) return;
+      var wrap = document.createElement('div');
+      wrap.className = 'ss';
+      wrap.setAttribute('data-ss', id);
+      sel.parentNode.insertBefore(wrap, sel);
+      wrap.appendChild(sel);
+      sel.classList.add('ss-native');
+      sel.setAttribute('tabindex', '-1');
+      sel.setAttribute('aria-hidden', 'true');
+
+      var toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'ss-toggle';
+      toggle.setAttribute('role', 'combobox');
+      toggle.setAttribute('aria-haspopup', 'listbox');
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-label', SEARCH_LABELS[id] || id);
+      toggle.innerHTML = '<span class="ss-value"></span><span class="ss-caret" aria-hidden="true">▾</span>';
+      wrap.appendChild(toggle);
+
+      var panel = document.createElement('div');
+      panel.className = 'ss-panel';
+      panel.hidden = true;
+      var listId = 'ssList_' + id;
+      panel.innerHTML = '<div class="ss-search-wrap">' +
+        '<input type="search" class="ss-search" placeholder="Поиск: рус, англ, 中文" aria-label="Поиск по списку" autocomplete="off" spellcheck="false">' +
+        '<button type="button" class="ss-clear" aria-label="Очистить поиск" hidden>✕</button></div>' +
+        '<div class="ss-list" id="' + listId + '" role="listbox" aria-label="' + esc(SEARCH_LABELS[id] || id) + '"></div>';
+      wrap.appendChild(panel);
+
+      var st = {
+        id: id, wrap: wrap, select: sel, toggle: toggle, panel: panel,
+        list: panel.querySelector('.ss-list'), search: panel.querySelector('.ss-search'),
+        clear: panel.querySelector('.ss-clear'),
+        items: [], visible: [], active: -1, html: null, open: false
+      };
+      SS[id] = st;
+
+      toggle.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (st.open) closeSearchSelect(); else openSearchSelect(id);
+      });
+      toggle.addEventListener('keydown', function (ev) {
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); openSearchSelect(id); }
+      });
+      st.search.addEventListener('input', function () {
+        st.clear.hidden = !this.value;
+        renderSSList(st);
+      });
+      st.search.addEventListener('keydown', function (ev) { onSSSearchKey(ev, st); });
+      st.clear.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        st.search.value = '';
+        st.clear.hidden = true;
+        renderSSList(st);
+        st.search.focus();
+      });
+      st.list.addEventListener('click', function (ev) {
+        var opt = ev.target.closest ? ev.target.closest('.ss-option') : null;
+        if (!opt) return;
+        var idx = +opt.getAttribute('data-i');
+        if (!isNaN(idx)) chooseSSItem(st, idx);
+      });
+      sel.addEventListener('change', function () { syncSearchSelect(id); });
+      syncSearchSelect(id);
+    });
+
+    var back = document.createElement('div');
+    back.className = 'ss-backdrop';
+    back.hidden = true;
+    back.addEventListener('click', function () { closeSearchSelect(); });
+    document.body.appendChild(back);
+    SS._backdrop = back;
+
+    document.addEventListener('click', function (ev) {
+      if (!ssOpenId) return;
+      var st = SS[ssOpenId];
+      if (st && st.wrap.contains(ev.target)) return;
+      closeSearchSelect();
+    });
+  }
+
+  function syncSearchSelect(id) {
+    var st = SS[id];
+    if (!st) return;
+    var sel = st.select;
+    var html = sel.innerHTML;
+    if (st.html !== html) {
+      st.html = html;
+      st.items = ssCollectItems(sel);
+    }
+    var opt = sel.options[sel.selectedIndex];
+    var valEl = st.toggle.querySelector('.ss-value');
+    if (valEl) valEl.textContent = opt ? opt.textContent : '— выберите —';
+    st.toggle.disabled = !!sel.disabled;
+    if (st.open) renderSSList(st);
+  }
+  function syncAllSearchSelects() {
+    for (var i = 0; i < SEARCHABLE_IDS.length; i++) syncSearchSelect(SEARCHABLE_IDS[i]);
+  }
+
+  function ssMatches(item, tokens) {
+    for (var i = 0; i < tokens.length; i++) if (item.hay.indexOf(tokens[i]) < 0) return false;
+    return true;
+  }
+  function renderSSList(st) {
+    var raw = st.search.value || '';
+    var q = searchNorm(raw);
+    var tokens = q ? q.split(' ') : [];
+    var visible = [];
+    for (var i = 0; i < st.items.length; i++) if (ssMatches(st.items[i], tokens)) visible.push(i);
+    var selVal = st.select.value;
+    var selectedPos = -1;
+    for (var k = 0; k < visible.length; k++) {
+      if (st.items[visible[k]].value === selVal) { selectedPos = k; break; }
+    }
+    var activePos = visible.length ? (selectedPos >= 0 ? selectedPos : 0) : -1;
+    st.visible = visible;
+    st.active = activePos;
+
+    var html = '', lastGroup = null;
+    for (var j = 0; j < visible.length; j++) {
+      var idx = visible[j], it = st.items[idx];
+      if (it.group && it.group !== lastGroup) html += '<div class="ss-group" role="presentation">' + esc(it.group) + '</div>';
+      lastGroup = it.group;
+      var selected = it.value === selVal;
+      html += '<div class="ss-option' + (selected ? ' selected' : '') + (j === activePos ? ' active' : '') + (it.disabled ? ' disabled' : '') +
+        '" role="option" id="ssOpt_' + esc(st.id) + '_' + idx + '" data-i="' + idx + '" aria-selected="' + (selected ? 'true' : 'false') + '"' +
+        (it.disabled ? ' aria-disabled="true"' : '') + '>' +
+        '<span class="ss-check" aria-hidden="true">' + (selected ? '✓' : '') + '</span><span class="ss-opt-text">' + esc(it.text) + '</span></div>';
+    }
+    if (!visible.length) {
+      html = '<div class="ss-empty">Ничего не найдено.<br>Попробуйте название по-русски, по-английски или по-китайски.</div>';
+    }
+    st.list.innerHTML = html;
+
+    if (activePos >= 0) {
+      var activeEl = st.list.querySelector('.ss-option.active');
+      if (activeEl) {
+        st.search.setAttribute('aria-activedescendant', activeEl.id);
+        st.list.scrollTop = Math.max(0, activeEl.offsetTop - st.list.clientHeight / 2 + activeEl.offsetHeight / 2);
+      }
+    } else {
+      st.search.removeAttribute('aria-activedescendant');
+    }
+  }
+  function setSSActive(st, pos) {
+    if (!st.visible.length) return;
+    pos = Math.max(0, Math.min(st.visible.length - 1, pos));
+    st.active = pos;
+    var nodes = st.list.querySelectorAll('.ss-option');
+    for (var i = 0; i < nodes.length; i++) nodes[i].classList.toggle('active', i === pos);
+    var el = nodes[pos];
+    if (el) {
+      st.search.setAttribute('aria-activedescendant', el.id);
+      st.list.scrollTop = Math.max(0, el.offsetTop - st.list.clientHeight / 2 + el.offsetHeight / 2);
+    }
+  }
+  function onSSSearchKey(ev, st) {
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); setSSActive(st, st.active + 1); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); setSSActive(st, st.active - 1); }
+    else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      if (st.active >= 0 && st.visible.length) chooseSSItem(st, st.visible[st.active]);
+    } else if (ev.key === 'Escape' || ev.key === 'Esc') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeSearchSelect();
+      try { st.toggle.focus({ preventScroll: true }); } catch (e) { st.toggle.focus(); }
+    } else if (ev.key === 'Tab') {
+      closeSearchSelect();
+    }
+  }
+  function chooseSSItem(st, idx) {
+    var item = st.items[idx];
+    if (!item || item.disabled) return;
+    closeSearchSelect();
+    st.select.value = item.value;
+    syncSearchSelect(st.id);
+    st.select.dispatchEvent(new Event('change', { bubbles: true }));
+    try { st.toggle.focus({ preventScroll: true }); } catch (e) { st.toggle.focus(); }
+  }
+  function openSearchSelect(id) {
+    closeSearchSelect();
+    var st = SS[id];
+    if (!st || st.select.disabled) return;
+    ssOpenId = id;
+    st.open = true;
+    st.search.value = '';
+    st.clear.hidden = true;
+    st.panel.hidden = false;
+    st.wrap.classList.add('open');
+    st.toggle.setAttribute('aria-expanded', 'true');
+    renderSSList(st);
+    var rect = st.wrap.getBoundingClientRect();
+    st.wrap.classList.toggle('drop-up', rect.bottom > window.innerHeight * 0.55 && rect.top > 220);
+    st.wrap.classList.toggle('align-right', rect.left + 400 > window.innerWidth - 8 && rect.left > 12);
+    if (SS._backdrop) SS._backdrop.hidden = false;
+    document.body.classList.add('ss-open');
+    if (!isCoarsePointer()) {
+      try { st.search.focus({ preventScroll: true }); } catch (e) { st.search.focus(); }
+    }
+  }
+  function closeSearchSelect() {
+    if (!ssOpenId) return;
+    var st = SS[ssOpenId];
+    ssOpenId = null;
+    if (st) {
+      st.open = false;
+      st.wrap.classList.remove('open', 'drop-up', 'align-right');
+      st.panel.hidden = true;
+      st.toggle.setAttribute('aria-expanded', 'false');
+      st.list.innerHTML = '';
+      st.visible = []; st.active = -1;
+      st.search.value = '';
+      st.clear.hidden = true;
+    }
+    if (SS._backdrop) SS._backdrop.hidden = true;
+    document.body.classList.remove('ss-open');
   }
 
   function renderMode() {
@@ -490,14 +794,68 @@
       return '<option value="' + esc(p.value) + '">' + esc(p.text + ' (' + p.ru + ' · ' + p.enText + ') · код ' + p.value) + '</option>';
     }).join('');
     $('entryPort').value = keep ? keep.value : '';
+    syncSearchSelect('entryPort');
+  }
+
+  // Entry region list: when a route preset is selected only that route's entry region is shown;
+  // «Другое» shows every region of China.
+  function renderEntryCities() {
+    var sel = $('entryCity');
+    if (!sel) return;
+    var preset = activeRouteFilter();
+    if (preset) {
+      var ec = entryCityByCode(preset.entryCity) || ENTRY_CITY;
+      sel.innerHTML = '<option value="' + esc(ec.code) + '">' + esc(placeLabel(ec)) + '</option>';
+      sel.value = ec.code;
+      if (cfg.entry.cityCode !== ec.code) {
+        cfg.entry.cityCode = ec.code; cfg.entry.cityName = ec.name;
+        cfg.entry.cityRu = ec.ru; cfg.entry.cityEn = ec.en;
+      }
+    } else {
+      sel.innerHTML = allEntryCitiesHtml();
+      sel.value = cfg.entry.cityCode;
+      if (sel.selectedIndex < 0 && sel.options.length) {
+        sel.selectedIndex = 0;
+        var fallback = entryCityByCode(sel.value) || ENTRY_CITY;
+        cfg.entry.cityCode = fallback.code; cfg.entry.cityName = fallback.name;
+        cfg.entry.cityRu = fallback.ru; cfg.entry.cityEn = fallback.en;
+      }
+    }
+    syncSearchSelect('entryCity');
   }
 
   function renderEntry() {
     $('entryDate').value = cfg.entry.date;
     $('entryPurpose').value = cfg.entry.purpose;
     $('entryTransport').value = cfg.entry.transport;
-    $('entryCity').value = cfg.entry.cityCode;
+    renderEntryCities();
     renderEntryPorts();
+  }
+
+  // Stay province list: route preset locks it to the route's province; «Другое» shows all.
+  function renderStayProvinces() {
+    var sel = $('stayProvince');
+    if (!sel) return;
+    var preset = activeRouteFilter();
+    if (preset) {
+      var prov = provinceByCode(preset.stayProvince) || REGIONS.provinces[0];
+      sel.innerHTML = '<option value="' + esc(prov.code) + '">' + esc(placeLabel(prov)) + '</option>';
+      if (cfg.stay.provinceCode !== prov.code) {
+        cfg.stay.provinceCode = prov.code;
+        var cities = provinceCities(prov);
+        if (!cities.some(function (c) { return c.code === cfg.stay.cityCode; })) cfg.stay.cityCode = cities[0] ? cities[0].code : '';
+      }
+      sel.value = prov.code;
+    } else {
+      sel.innerHTML = allStayProvincesHtml();
+      sel.value = cfg.stay.provinceCode;
+      if (sel.selectedIndex < 0 && sel.options.length) {
+        sel.selectedIndex = 0;
+        cfg.stay.provinceCode = sel.value;
+        cfg.stay.cityCode = '';
+      }
+    }
+    syncSearchSelect('stayProvince');
   }
 
   function renderStayCities() {
@@ -508,6 +866,7 @@
       return '<option value="' + esc(c.code) + '">' + esc(placeLabel(c)) + '</option>';
     }).join('');
     $('stayCity').value = cfg.stay.cityCode;
+    syncSearchSelect('stayCity');
   }
 
   function updateStayPreview() {
@@ -528,11 +887,12 @@
     ['transit1', 'transit2', 'transit3'].forEach(function (id, i) {
       var sel = $(id);
       if (sel) sel.value = tr[i] ? tr[i].code : '';
+      syncSearchSelect(id);
     });
   }
 
   function renderStay() {
-    $('stayProvince').value = cfg.stay.provinceCode;
+    renderStayProvinces();
     renderStayCities();
     renderTransit();
     $('addrDetail').value = cfg.stay.addrDetail;
@@ -565,7 +925,7 @@
             '<p class="hint">' + (t.photo ? 'JPEG ' + fmtBytes(b64Bytes(t.photo)) + ' (лимит NIA — 100 КБ).' : 'Любой формат изображения — сожмём до JPEG ≤ 100 КБ.') + '</p>' +
             '<p class="hint">' + (t.photo
               ? 'Нажмите «Редактировать / распознать», чтобы обрезать фото или заново распознать паспорт.'
-              : 'Откроется редактор: выберите сторону разворота или поправьте рамку — фамилия, имя и данные документа распознаются автоматически.') + '</p>' +
+              : 'Откроется редактор: при необходимости поправьте рамку — фамилия, имя и данные документа распознаются автоматически.') + '</p>' +
           '</div>' +
           '<div class="fields">' +
             '<div class="grid grid-2">' +
@@ -947,7 +1307,7 @@
           ['КПП въезда', 'выберите сами в разделе 2'],
           ['Способ въезда', 'выберите сами в разделе 2']
         ]) +
-        '<div class="route-note-sub">Стандартные подсказки у списков ниже — нажмите кнопку с такой подписью, чтобы подставить:</div>' +
+        '<div class="route-note-sub">Списки ниже — все регионы, провинции и города, как раньше; транзит — все города. Поиск в списках: рус / англ / 中文. Стандартные подсказки:</div>' +
         facts([
           ['Провинция', dProv ? placeLabel(dProv) + ' · код ' + dProv.code : d.provLabel],
           ['Город назначения', d.hint],
@@ -960,13 +1320,15 @@
     var portText = port ? port.text + ' (' + port.ru + ' · ' + port.enText + ') · код ' + port.value : preset.port;
     var prov = provinceByCode(preset.stayProvince);
     var provText = prov ? placeLabel(prov) + ' · код ' + prov.code : preset.provLabel;
+    var ecRu = ec.ru || ec.name;
     note.innerHTML = '<div class="route-note-head"><b>' + esc(routeLabel(preset)) + '</b></div>' +
       facts([
         ['Регион въезда', placeLabel(ec) + ' · код ' + ec.code],
         ['КПП въезда', portText],
         ['Способ въезда', transportLabel(preset.transport)]
       ]) +
-      '<div class="route-note-sub">Подсказки у списков ниже — нажмите кнопку с такой подписью, чтобы подставить:</div>' +
+      '<div class="route-note-sub">Списки ниже: регион въезда — только ' + esc(ecRu) + '; провинция — только «' + esc(preset.provLabel) +
+      '» (и её города); транзит — все города. Любые регионы — через «Другое». Поиск в списках: рус / англ / 中文. Кнопки-подсказки:</div>' +
       facts([
         ['Провинция', provText],
         ['Город назначения', preset.hint],
@@ -1035,6 +1397,7 @@
     renderChecklist();
     updateSavePill();
     syncQuickButtons();
+    syncAllSearchSelects();
     $('addTravelerBtn').disabled = cfg.travelers.length >= MAX_TRAVELERS;
   }
 
@@ -1323,9 +1686,9 @@
   function finalizeOcrStatus(editor, lastErr) {
     var res = editor.lastRes || {};
     if (editor.ocrOk) { ocrSetStatus('Готово: данные паспорта распознаны и подставлены в карточку.', 'ok'); return; }
-    if (editor.data) { ocrSetStatus((res.error ? res.error + '. ' : '') + 'Распознано частично — проверьте поля или выберите сторону разворота.', 'warn'); return; }
+    if (editor.data) { ocrSetStatus((res.error ? res.error + '. ' : '') + 'Распознано частично — проверьте поля или поправьте рамку.', 'warn'); return; }
     if (res.cancelled) { ocrSetStatus('', ''); return; }
-    ocrSetStatus((res.error || lastErr) || 'Не удалось распознать паспорт. Выберите сторону разворота с машинной зоной (MRZ) или поправьте рамку.', 'err');
+    ocrSetStatus((res.error || lastErr) || 'Не удалось распознать паспорт. Поправьте рамку так, чтобы в неё попала машинная зона (MRZ) внизу страницы, и нажмите «Распознать паспорт».', 'err');
   }
 
   // Run OCR over a list of crop rectangles (null = whole current image), stopping at the first full success.
@@ -1378,7 +1741,7 @@
     pe.crop = { x: 0, y: 0, w: 1, h: 1 };
     pe.ocrOk = false;
     drawPhotoEditor();
-    ocrSetStatus('Фото повёрнуто. При необходимости выберите сторону разворота и распознайте заново.', '');
+    ocrSetStatus('Фото повёрнуто. При необходимости поправьте рамку и распознайте заново.', '');
   }
 
   function applyPhotoEditor() {
@@ -1519,7 +1882,8 @@
   function refreshLight() {
     renderChecklist();
     updateSavePill();
-    // Keep the check marks / "already selected" state on the quick buttons in sync with the selects.
+    // Keep the combobox captions and the check marks on the quick buttons in sync with the selects.
+    syncAllSearchSelects();
     syncQuickButtons();
   }
 
@@ -1603,6 +1967,7 @@
     cfg.entry.cityRu = ec.ru;
     cfg.entry.cityEn = ec.en;
     $('entryCity').value = ec.code;
+    syncSearchSelect('entryCity');
     renderEntryPorts();
   }
   function setEntryPort(code) {
@@ -1610,45 +1975,134 @@
     if (!p) return false;
     cfg.entry.port = { value: p.value, text: p.text, ru: p.ru || '', enText: p.enText };
     $('entryPort').value = p.value;
+    syncSearchSelect('entryPort');
     return true;
   }
-  function syncRouteFromEntry() {
-    cfg.entry.route = detectRoute(cfg.entry);
-    renderRoutes();
-    syncQuickButtons();
+  // When the stay province does not fit the selected route, switch it to the route's province.
+  // The current destination city is kept if it belongs to the new province; otherwise the first
+  // city of the province is selected (the user can pick another one via the searchable list or
+  // the quick button). Returns details for the toast, or null when nothing changed.
+  function reconcileStayForRoute(preset) {
+    if (!preset) return null;
+    var prov = provinceByCode(preset.stayProvince);
+    if (!prov) return null;
+    var cities = provinceCities(prov);
+    if (cfg.stay.provinceCode === prov.code &&
+        cities.some(function (c) { return c.code === cfg.stay.cityCode; })) return null;
+    var oldProv = cfg.stay.provinceCode;
+    cfg.stay.provinceCode = prov.code;
+    if (!cities.some(function (c) { return c.code === cfg.stay.cityCode; })) {
+      cfg.stay.cityCode = cities[0] ? cities[0].code : '';
+    }
+    syncStay(cfg);
+    var before = (cfg.stay.transit || []).length;
+    cfg.stay.transit = normalizeTransit((cfg.stay.transit || []).filter(function (x) { return x && x.code !== cfg.stay.cityCode; }));
+    return {
+      provinceChanged: oldProv !== prov.code,
+      cityLabel: placeLabel(cityByCode(prov, cfg.stay.cityCode)),
+      removedFromTransit: cfg.stay.transit.length !== before
+    };
   }
-  function applyEntryPreset(preset) {
-    if (!preset) return;
+  function fillEntryFromPreset(preset) {
     var ec = entryCityByCode(preset.entryCity) || ENTRY_CITY;
     cfg.entry.transport = preset.transport;
     cfg.entry.cityCode = ec.code;
     cfg.entry.cityName = ec.name;
     cfg.entry.cityRu = ec.ru;
     cfg.entry.cityEn = ec.en;
+    var p = portKnown(preset.port);
+    if (p) cfg.entry.port = { value: p.value, text: p.text, ru: p.ru || '', enText: p.enText };
     $('entryTransport').value = preset.transport;
-    $('entryCity').value = ec.code;
-    setEntryPort(preset.port);
-    renderEntryPorts();
-    cfg.entry.route = preset.id;
+  }
+  // Called on manual entry changes. In «Другое» mode the route stays manual and every list keeps
+  // showing all regions. In a route preset mode, changing the port to another preset switches the
+  // preset; anything else falls back to «Другое» and unlocks the lists.
+  function syncRouteFromEntry() {
+    if (cfg.entry.route === 'other') {
+      renderRoutes();
+      syncQuickButtons();
+      return;
+    }
+    var detected = detectRoute(cfg.entry);
+    if (detected === cfg.entry.route) {
+      renderRoutes();
+      syncQuickButtons();
+      return;
+    }
+    if (detected === 'other') {
+      cfg.entry.route = 'other';
+      renderEntryCities();
+      renderEntryPorts();
+      renderStayProvinces();
+      renderStayCities();
+      renderTransit();
+      updateStayPreview();
+      toast('Выбран другой КПП или способ въезда — включён ручной режим «Другое»: списки снова показывают все регионы и города.', '');
+    } else {
+      var preset = routeById(detected);
+      cfg.entry.route = preset.id;
+      reconcileStayForRoute(preset);
+      renderEntryCities();
+      renderEntryPorts();
+      renderStayProvinces();
+      renderStayCities();
+      renderTransit();
+      updateStayPreview();
+    }
     renderRoutes();
     syncQuickButtons();
+  }
+  // keepManualRoute=true is used by the entry quick buttons while «Другое» is active: they fill
+  // the entry fields but do not lock the lists to a preset route.
+  function applyEntryPreset(preset, keepManualRoute) {
+    if (!preset) return null;
+    fillEntryFromPreset(preset);
+    var stayChange = null;
+    if (!keepManualRoute) {
+      cfg.entry.route = preset.id;
+      stayChange = reconcileStayForRoute(preset);
+    }
+    renderEntryCities();
+    renderEntryPorts();
+    if (!keepManualRoute) {
+      renderStayProvinces();
+      renderStayCities();
+      renderTransit();
+      updateStayPreview();
+    }
+    renderRoutes();
+    syncQuickButtons();
+    return stayChange;
   }
   function applyRoute(id) {
     if (id === 'other') {
       cfg.entry.route = 'other';
+      // Unlock every list: show all regions, provinces and cities again while keeping the values.
+      renderEntryCities();
+      renderEntryPorts();
+      renderStayProvinces();
+      renderStayCities();
+      renderTransit();
+      updateStayPreview();
       renderRoutes();
       syncQuickButtons();
       refreshLight();
       scheduleSave();
-      toast('Ручной выбор: укажите регион, КПП и способ въезда в разделе 2.', '');
+      toast('Ручной выбор («Другое»): все списки снова показывают все регионы и города; в транзите — все города. Укажите регион, КПП и способ въезда в разделе 2.', '');
       return;
     }
     var preset = routeById(id);
     if (!preset) return;
-    applyEntryPreset(preset);
+    var stayChange = applyEntryPreset(preset, false);
     refreshLight();
     scheduleSave();
-    toast(routeLabel(preset) + ': в разделе 2 подставлены регион и КПП. Подсказки у списков ниже — «' + preset.provLabel + '» (провинция) и «' + preset.stayLabel + '» (город).', 'ok');
+    var extra = '';
+    if (stayChange && stayChange.provinceChanged) {
+      extra += ' Провинция пребывания переключена на «' + preset.provLabel + '», город — ' + (stayChange.cityLabel || 'из списка') +
+        ' (можно сменить в списке или кнопкой-подсказкой).';
+    }
+    if (stayChange && stayChange.removedFromTransit) extra += ' Этот город убран из транзита.';
+    toast(routeLabel(preset) + ': регион, КПП и способ въезда подставлены; списки ограничены регионом маршрута (транзит — все города).' + extra, 'ok');
   }
 
   function quickStayProvince(code) {
@@ -1659,6 +2113,7 @@
     cfg.stay.provinceCode = prov.code;
     cfg.stay.cityCode = cities.some(function (c) { return c.code === oldCity; }) ? oldCity : (cities[0] ? cities[0].code : '');
     $('stayProvince').value = prov.code;
+    syncSearchSelect('stayProvince');
     renderStayCities();
     syncStay(cfg);
     updateStayPreview();
@@ -1674,6 +2129,7 @@
     cfg.stay.provinceCode = provCode;
     cfg.stay.cityCode = cityCode;
     $('stayProvince').value = provCode;
+    syncSearchSelect('stayProvince');
     renderStayCities();
     syncStay(cfg);
     updateStayPreview();
@@ -1705,13 +2161,15 @@
     var s = activeSuggestion();
     if (action === 'entryCity' || action === 'entryPort') {
       // Both quick buttons next to the entry selects apply the suggested crossing as a whole
-      // (region + port + transport), including the default Hunchun suggestion in manual mode.
-      applyEntryPreset(s);
+      // (region + port + transport). In «Другое» mode they keep the lists unlocked (full).
+      var keepManual = cfg.entry.route === 'other';
+      applyEntryPreset(s, keepManual);
       refreshLight();
       scheduleSave();
       var ec = entryCityByCode(s.entryCity) || ENTRY_CITY;
       var p = portKnown(s.port);
-      toast('Въезд: ' + placeLabel(ec) + '; КПП ' + (p ? p.ru + ' (' + p.value + ')' : s.port) + '; способ «' + transportLabel(s.transport) + '».', 'ok');
+      toast('Въезд: ' + placeLabel(ec) + '; КПП ' + (p ? p.ru + ' (' + p.value + ')' : s.port) + '; способ «' + transportLabel(s.transport) + '».' +
+        (keepManual ? ' Списки остаются полными — режим «Другое».' : ''), 'ok');
     } else if (action === 'stayProvince') {
       quickStayProvince(s.stayProvince);
     } else if (action === 'stayCity') {
@@ -1770,6 +2228,7 @@
       cfg.stay.provinceCode = this.value;
       cfg.stay.cityCode = '';
       syncStay(cfg);
+      syncSearchSelect('stayProvince');
       renderStayCities();
       updateStayPreview();
       refreshLight();
@@ -1832,6 +2291,12 @@
     }
     document.addEventListener('keydown', function (ev) {
       if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+      if (ssOpenId) {
+        var st = SS[ssOpenId];
+        closeSearchSelect();
+        if (st) { try { st.toggle.focus({ preventScroll: true }); } catch (e) { st.toggle.focus(); } }
+        return;
+      }
       if (sigFull) closeSigFull();
       else if (pe) closePhotoModal();
     });
@@ -1951,6 +2416,7 @@
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) { /* ignore quota */ }
     }
     bindEvents();
+    initSearchSelects();
     updateBookmarklet();
     syncControls();
     lastSaved = null;
