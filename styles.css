@@ -258,14 +258,16 @@ body.modal-open { overflow: hidden; }
 .pe-group { display: flex; gap: 6px; flex-wrap: wrap; }
 #photoModal [data-side].active { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-dark); }
 .pe-stage {
-  background: #0f172a; border-radius: 12px; padding: 10px; overflow: auto; max-height: 56vh; text-align: center;
+  background: #0f172a; border-radius: 12px; padding: 10px; overflow: hidden;
+  height: clamp(190px, 42vh, 420px);
+  display: flex; align-items: center; justify-content: center;
 }
 .pe-canvas-wrap {
-  position: relative; display: inline-block; max-width: 100%; line-height: 0;
+  position: relative; display: block; flex: none; line-height: 0;
   touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair;
-  vertical-align: top; overflow: hidden; border-radius: 4px;
+  overflow: hidden; border-radius: 4px;
 }
-.pe-canvas-wrap canvas { display: block; max-width: 100%; height: auto; }
+.pe-canvas-wrap canvas { display: block; max-width: 100%; max-height: 100%; }
 .pe-crop {
   position: absolute; box-sizing: border-box; border: 2px solid #38bdf8; border-radius: 2px;
   box-shadow: 0 0 0 9999px rgba(8, 15, 30, .56); cursor: move; touch-action: none;
@@ -337,7 +339,7 @@ body.modal-open { overflow: hidden; }
   .pe-toolbar { gap: 6px; }
   .pe-group { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
   .pe-group .btn { white-space: nowrap; flex: none; }
-  .pe-stage { max-height: 46vh; padding: 6px; }
+  .pe-stage { height: 40vh; padding: 6px; }
   .pe-handle { width: 36px; height: 36px; }
   .pe-crop-label { display: none; }
   .pe-ocr { padding: 10px 11px; }

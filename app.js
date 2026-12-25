@@ -449,11 +449,9 @@
         '</div>' +
         '<div class="traveler-body">' +
           '<div class="photo-col">' +
+            '<label class="btn btn-small">' + (t.photo ? 'Загрузить другое фото' : 'Загрузить фото <span class="req-star">*</span>') + '<input type="file" accept="image/*" data-photo="' + i + '" hidden></label>' +
             '<div class="photo-frame' + (t.photo ? ' has-photo' : '') + '">' + photoHtml + '</div>' +
-            '<div class="photo-actions">' +
-              (t.photo ? '<button type="button" class="btn btn-small" data-act="editPhoto">Редактировать / распознать</button>' : '') +
-              '<label class="btn btn-small">' + (t.photo ? 'Загрузить другое фото' : 'Загрузить фото <span class="req-star">*</span>') + '<input type="file" accept="image/*" data-photo="' + i + '" hidden></label>' +
-            '</div>' +
+            (t.photo ? '<div class="photo-actions"><button type="button" class="btn btn-small" data-act="editPhoto">Редактировать / распознать</button></div>' : '') +
             '<p class="hint">' + (t.photo ? 'JPEG ' + fmtBytes(b64Bytes(t.photo)) + ' (лимит NIA — 100 КБ).' : 'Любой формат изображения — сожмём до JPEG ≤ 100 КБ.') + '</p>' +
             '<p class="hint">' + (t.photo
               ? 'Нажмите «Редактировать / распознать», чтобы обрезать фото или заново распознать паспорт.'
@@ -794,11 +792,28 @@
     el.style.width = (c.w * 100) + '%';
     el.style.height = (c.h * 100) + '%';
   }
+  // Fit the preview inside the stage as a thumbnail (both width and height), so the whole editor
+  // stays visible without scrolling. Crop coordinates are relative, so only the display size changes.
+  function fitPeCanvas() {
+    if (!pe) return;
+    var stage = $('peStage'), c = $('peCanvas'), wrap = $('peWrap');
+    if (!stage || !c || !wrap) return;
+    var cs = window.getComputedStyle(stage);
+    var availW = stage.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    var availH = stage.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+    if (!(availW > 0) || !(availH > 0)) return;
+    var bw = pe.base.width || 1, bh = pe.base.height || 1;
+    var scale = Math.min(availW / bw, availH / bh);
+    var w = Math.max(1, Math.floor(bw * scale)), h = Math.max(1, Math.floor(bh * scale));
+    c.style.width = w + 'px'; c.style.height = h + 'px';
+    wrap.style.width = w + 'px'; wrap.style.height = h + 'px';
+  }
   function drawPhotoEditor() {
     if (!pe) return;
     var c = $('peCanvas');
     c.width = pe.base.width; c.height = pe.base.height;
     c.getContext('2d').drawImage(pe.base, 0, 0);
+    fitPeCanvas();
     drawCropOverlay();
     updateSideButtons();
   }
@@ -1212,6 +1227,7 @@
     document.addEventListener('keydown', function (ev) {
       if ((ev.key === 'Escape' || ev.key === 'Esc') && pe) closePhotoModal();
     });
+    window.addEventListener('resize', function () { if (pe) fitPeCanvas(); });
 
     $('addTravelerBtn').addEventListener('click', function () {
       if (cfg.travelers.length >= MAX_TRAVELERS) return;
