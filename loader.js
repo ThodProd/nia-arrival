@@ -134,7 +134,7 @@
     if (!isValidDate(e.date)) errs.push('некорректная дата въезда');
     if (!Object.prototype.hasOwnProperty.call(PURPOSE_LABELS, String(e.purpose))) errs.push('некорректная цель въезда');
     if (!Object.prototype.hasOwnProperty.call(TRANSPORT_LABELS, String(e.transport))) errs.push('некорректный способ въезда');
-    if (e.cityCode !== ENTRY_CITY_CODE || e.cityName !== ENTRY_CITY_NAME) errs.push('поддерживается только въезд через Яньбянь (222400)');
+    if (e.cityCode !== ENTRY_CITY_CODE) errs.push('поддерживается только въезд через Яньбянь (222400)');
     if (!e.port || !e.port.value || !e.port.text) errs.push('не выбран КПП въезда');
     if (!s.addrCode || !s.addrName || !s.destCode || !s.destName) errs.push('не выбран адрес пребывания');
     if (!s.addrDetail || !String(s.addrDetail).trim()) errs.push('не указан адрес отеля');
@@ -170,7 +170,7 @@
       nation: 'RUS',
       rjjtfsdm: e.transport,
       rjcsdm: e.cityCode,
-      rjcsmc: e.cityName,
+      rjcsmc: ENTRY_CITY_NAME,
       rjkadm: { value: e.port.value, text: e.port.text, enText: e.port.enText || '' },
       lrrgx: '05',
       sfmq: '1',
@@ -207,7 +207,7 @@
     add(String(p.birthDate).replace(/-/g, '') === bd && p.sex === t.sex && p.nation === 'RUS' && p.csd === 'RUS', 'Дата рождения, пол и гражданство RUS');
     add(p.email === t.email && p.jwdh === t.phone && ry.email === t.email && ry.jwdh === t.phone, 'Телефон и email');
     add(p.rjjtfsdm === cfg.entry.transport, 'Способ въезда: ' + (TRANSPORT_LABELS[cfg.entry.transport] || cfg.entry.transport));
-    add(p.rjcsdm === cfg.entry.cityCode && p.rjcsmc === cfg.entry.cityName, 'Город въезда: ' + cfg.entry.cityName + ' (' + cfg.entry.cityCode + ')');
+    add(p.rjcsdm === ENTRY_CITY_CODE && p.rjcsmc === ENTRY_CITY_NAME, 'Город въезда: ' + ENTRY_CITY_NAME + ' (' + ENTRY_CITY_CODE + ')');
     add(p.rjkadm === cfg.entry.port.value && p.rjkamc === cfg.entry.port.text && p.rjtddm === cfg.entry.port.value, 'КПП въезда: ' + cfg.entry.port.text + ' (' + cfg.entry.port.value + ')');
     add(p.rjsydm === cfg.entry.purpose, 'Цель въезда: ' + (PURPOSE_LABELS[cfg.entry.purpose] || cfg.entry.purpose));
     add(p.rjrq === rjrq, 'Дата въезда: ' + fmtDateHuman(cfg.entry.date));
