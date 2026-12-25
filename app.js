@@ -91,7 +91,7 @@
   ];
 
   var REGIONS = window.NIA_REGIONS || { provinces: [], ports: [] };
-  var LIVE_CONFIRM = 'Включить БОЕВОЙ РЕЖИМ?\n\nПри нажатии закладки на сайте NIA данные будут РЕАЛЬНО отправлены в NIA и появится QR-код.\n\nВключайте этот режим только в день поездки, когда готовы отправить карту.';
+  var LIVE_CONFIRM = 'Выключить тренировку?\n\nКнопка «Заполнить карту NIA» на сайте NIA снова будет РЕАЛЬНО отправлять карту в NIA и показывать QR-код.\n\nНажимайте её только в день поездки, когда готовы отправить карту.';
 
   var cfg = null;
   var saveTimer = null;
@@ -285,8 +285,8 @@
     var city = jl ? (provinceCities(jl).filter(function (c) { return c.code === '220100'; })[0] || provinceCities(jl)[0]) : { code: '220100', name: '长春市' };
     var port = portKnown('438') || REGIONS.ports[0] || { value: '438', text: '珲春', ru: 'Хуньчунь', enText: 'Hunchun' };
     return {
-      version: 1,
-      mode: 'dry',
+      version: 2,
+      mode: 'live',
       entry: {
         date: '', purpose: '3', transport: '4', route: DEFAULT_SUGGESTION_ID,
         cityCode: ENTRY_CITY.code, cityName: ENTRY_CITY.name, cityRu: ENTRY_CITY.ru, cityEn: ENTRY_CITY.en,
@@ -358,7 +358,10 @@
     raw = (raw && typeof raw === 'object') ? raw : {};
     var re = (raw.entry && typeof raw.entry === 'object') ? raw.entry : {};
     var rs = (raw.stay && typeof raw.stay === 'object') ? raw.stay : {};
-    var c = { version: 1, mode: raw.mode === 'live' ? 'live' : 'dry' };
+    // v2: live submission is the default. Configs saved by v1 (where dry-run was the default)
+    // are migrated to live so the button on the NIA page immediately gives a QR code.
+    var rawVer = Number(raw.version) || 1;
+    var c = { version: 2, mode: (rawVer >= 2 && raw.mode === 'dry') ? 'dry' : 'live' };
 
     var ec = entryCityByCode(re.cityCode) || ENTRY_CITY;
     c.entry = {
@@ -791,17 +794,16 @@
   }
 
   function renderMode() {
-    $('modeDry').checked = cfg.mode !== 'live';
-    $('modeLive').checked = cfg.mode === 'live';
-    $('modeDryCard').classList.toggle('selected', cfg.mode !== 'live');
-    $('modeLiveCard').classList.toggle('selected', cfg.mode === 'live');
+    var dryEl = $('modeDry');
+    if (dryEl) dryEl.checked = cfg.mode !== 'live';
     var note = $('modeNote');
+    if (!note) return;
     if (cfg.mode === 'live') {
       note.className = 'note note-live';
-      note.innerHTML = '<b>Сейчас включён боевой режим.</b> Нажатие закладки на сайте NIA реально отправит карту и покажет QR-код. После поездки верните режим «Проверка без отправки».';
+      note.innerHTML = '<b>Отправка включена.</b> Кнопка «Заполнить карту NIA» на сайте NIA сразу отправит карту и покажет QR-код прямо в панели. Для проверки без отправки поставьте галочку «Проверка без отправки» выше.';
     } else {
       note.className = 'note';
-      note.innerHTML = '<b>Сейчас: проверка без отправки.</b> На сайте NIA форма заполнится, но запрос на сохранение будет перехвачен и остановлен — вы увидите сводку и контрольные проверки.';
+      note.innerHTML = '<b>Сейчас тренировка: запрос в NIA не отправляется.</b> На сайте NIA форма заполнится, но сохранение будет остановлено — QR-кода не будет, появится только сводка контрольных проверок.';
     }
   }
 
@@ -1267,7 +1269,7 @@
     var v = validateAll(cfg);
     var count = v.global.length + v.byTraveler.reduce(function (a, x) { return a + x.length; }, 0);
     var html = '<div class="checklist-summary ' + (v.allOk ? 'ok' : 'bad') + '">' +
-      (v.allOk ? '✓ Все проверки пройдены — можно запускать' + (cfg.mode === 'live' ? ' (боевой режим!)' : ' (режим проверки)') : 'Найдено проблем: ' + count + ' — исправьте до поездки') +
+      (v.allOk ? '✓ Всё готово — можно отправлять' + (cfg.mode === 'live' ? '' : ' (тренировка: без отправки)') : 'Найдено проблем: ' + count + ' — исправьте до поездки') +
       '</div>';
     html += '<div class="check-item ' + (v.global.length ? 'bad' : 'ok') + '"><span class="mark">' + (v.global.length ? '!' : '✓') + '</span><div><b>Въезд и пребывание</b>' +
       (v.global.length ? '<ul>' + v.global.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ' — дата, КПП, адрес и лимиты в порядке') +
@@ -1285,8 +1287,8 @@
     var el = $('saveState');
     if (!el) return;
     var live = cfg.mode === 'live';
-    el.className = 'pill ' + (live ? 'pill-live' : 'pill-ok');
-    el.textContent = (live ? 'Боевой режим' : 'Проверка без отправки') + (lastSaved ? ' · сохранено ' + pad2(lastSaved.getHours()) + ':' + pad2(lastSaved.getMinutes()) + ':' + pad2(lastSaved.getSeconds()) : '');
+    el.className = 'pill ' + (live ? 'pill-ok' : 'pill-muted');
+    el.textContent = (live ? 'Готово к отправке' : 'Тренировка · без отправки') + (lastSaved ? ' · сохранено ' + pad2(lastSaved.getHours()) + ':' + pad2(lastSaved.getMinutes()) + ':' + pad2(lastSaved.getSeconds()) : '');
   }
 
   // Top entry-route chooser and contextual quick-button suggestions.
@@ -1325,9 +1327,9 @@
     if (!preset) {
       note.innerHTML = '<div class="route-note-head"><b>Другое — ручной выбор</b></div>' +
         facts([
-          ['Регион въезда', 'выберите сами в разделе 2'],
-          ['КПП въезда', 'выберите сами в разделе 2'],
-          ['Способ въезда', 'выберите сами в разделе 2']
+          ['Регион въезда', 'выберите сами в разделе 1'],
+          ['КПП въезда', 'выберите сами в разделе 1'],
+          ['Способ въезда', 'выберите сами в разделе 1']
         ]) +
         '<div class="route-note-sub">Кнопки-подсказки скрыты — заполняйте поля вручную. Все списки ниже показывают все регионы, провинции и города; транзит — все города. Поиск в списках: рус / англ / 中文.</div>';
       return;
@@ -1892,18 +1894,28 @@
   // ---------------------------------------------------------------- event handlers
 
   function onModeChange(ev) {
-    var val = ev.target.value;
-    if (val === 'live' && cfg.mode !== 'live') {
-      if (!window.confirm(LIVE_CONFIRM)) { renderMode(); return; }
-      cfg.mode = 'live';
-      persist(true);
-      toast('Боевой режим включён. Он сохранён в браузере — не забудьте вернуть проверку после поездки.', 'err');
-    } else if (val === 'dry') {
-      cfg.mode = 'dry';
-      persist(true);
+    var wantDry = !!ev.target.checked;
+    if (wantDry) {
+      if (cfg.mode !== 'dry') {
+        cfg.mode = 'dry';
+        persist(true);
+        toast('Тренировка включена: форма заполнится, но запрос в NIA отправляться не будет. QR-кода не будет.', 'ok');
+        if (ev.target.closest) {
+          var det = ev.target.closest('details');
+          if (det) det.open = true;
+        }
+      }
+    } else {
+      if (cfg.mode !== 'live') {
+        if (!window.confirm(LIVE_CONFIRM)) { renderMode(); return; }
+        cfg.mode = 'live';
+        persist(true);
+        toast('Тренировка выключена: помощник снова отправляет карту в NIA и показывает QR-код.', 'ok');
+      }
     }
     renderMode();
     renderChecklist();
+    updateSavePill();
   }
 
   function refreshLight() {
@@ -2115,7 +2127,7 @@
       syncQuickButtons();
       refreshLight();
       scheduleSave();
-      toast('Ручной выбор («Другое»): кнопки-подсказки скрыты, все списки показывают все регионы и города; в транзите — все города. Укажите регион, КПП и способ въезда в разделе 2.', '');
+      toast('Ручной выбор («Другое»): кнопки-подсказки скрыты, все списки показывают все регионы и города; в транзите — все города. Укажите регион, КПП и способ въезда в разделе 1.', '');
       return;
     }
     var preset = routeById(id);
@@ -2226,7 +2238,6 @@
       applyQuick(btn.getAttribute('data-quick'));
     });
     $('modeDry').addEventListener('change', onModeChange);
-    $('modeLive').addEventListener('change', onModeChange);
 
     $('entryDate').addEventListener('input', function () { cfg.entry.date = this.value; refreshLight(); scheduleSave(); });
     $('entryPurpose').addEventListener('change', function () { cfg.entry.purpose = this.value; refreshLight(); scheduleSave(); });
@@ -2373,9 +2384,9 @@
       renderChecklist();
       var v = validateAll(cfg);
       if (v.allOk) {
-        toast('Сохранено в этом браузере. Все проверки пройдены' + (cfg.mode === 'live' ? '. Включён боевой режим!' : ' (режим проверки без отправки).'), 'ok');
+        toast('Сохранено в этом браузере. Все проверки пройдены' + (cfg.mode === 'live' ? ' — можно открывать сайт NIA и нажимать кнопку «Заполнить карту NIA».' : ' (тренировка: запрос в NIA не отправится).'), 'ok');
       } else {
-        toast('Сохранено, но есть проблемы в данных — смотрите список проверок в разделе 5.', 'err');
+        toast('Сохранено, но есть проблемы в данных — смотрите список проверок в разделе 4.', 'err');
         $('checklist').scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     });
@@ -2404,11 +2415,11 @@
           var raw = JSON.parse(String(reader.result));
           if (!raw || typeof raw !== 'object' || !Array.isArray(raw.travelers)) throw new Error('это не файл настроек NIA Arrival');
           cfg = normalizeConfig(raw);
-          cfg.mode = 'dry';
+          cfg.mode = 'live';
           syncControls();
           persist(true);
           updateBookmarklet();
-          toast('JSON загружен. Режим — «Проверка без отправки» (боевой включается вручную).', 'ok');
+          toast('JSON загружен. Отправка включена: кнопка на сайте NIA отправит карту и покажет QR-код. Для проверки без отправки поставьте галочку в разделе 4 «Проверка и запуск» → «Тренировка».', 'ok');
         } catch (e) {
           toast('Не удалось загрузить JSON: ' + (e && e.message ? e.message : e), 'err');
         }

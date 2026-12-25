@@ -1,8 +1,10 @@
 /* NIA Arrival Card — loader for the official NIA page (https://s.nia.gov.cn).
-   Injected by the bookmarklet. Receives the saved config from the bridge popup on the Pages origin
+   Loaded either by the bookmarklet (desktop, one click) or by nia-arrival.user.js (phone/tablet,
+   one tap on the floating button). Receives the saved config from bridge.html on the Pages origin
    via postMessage (origin + nonce checked), then fills the form using the page's own Vue store and
-   submits through the page's own handleSubmit(). In dry-run mode the final POST is blocked.
-   Nothing is sent anywhere except to s.nia.gov.cn itself (and only in live mode). */
+   submits through the page's own handleSubmit(). After a successful live submission the QR code is
+   shown right in the panel (PNG download, PDF/email through NIA's own buttons).
+   Nothing is sent anywhere except to s.nia.gov.cn itself (and only when not in training mode). */
 (function () {
   'use strict';
 
@@ -11,10 +13,16 @@
   var scriptUrl;
   try { scriptUrl = new URL(scriptEl.src, location.href); } catch (e) { return; }
   var PAGES_ORIGIN = scriptUrl.origin;
-  var NONCE = scriptUrl.searchParams.get('nonce') || window.__NIA_ARRIVAL_NONCE__ || '';
+  var BASE_PATH = scriptUrl.pathname.replace(/[^/]*$/, '');
+  var INITIAL_NONCE = scriptUrl.searchParams.get('nonce') || window.__NIA_ARRIVAL_NONCE__ || '';
+  var UM = scriptUrl.searchParams.get('um') === '1';
+  // Local-only hook for automated tests (mock NIA page on 127.0.0.1 / localhost). Never active on the real site.
+  var LOCAL_TEST = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&
+    scriptUrl.searchParams.get('test') === '1';
+  var TEST_NIA_ORIGIN = LOCAL_TEST ? (scriptUrl.searchParams.get('nia') || 'https://s.nia.gov.cn') : '';
   try { scriptEl.remove(); } catch (e) { /* ignore */ }
 
-  if (location.hostname !== 's.nia.gov.cn') {
+  if (location.hostname !== 's.nia.gov.cn' && !LOCAL_TEST) {
     try { window.alert('Помощник NIA работает только на сайте s.nia.gov.cn.'); } catch (e) { /* ignore */ }
     return;
   }
@@ -40,13 +48,79 @@
   var TRANSPORT_LABELS = { '1': 'Судно', '3': 'Поезд', '4': 'Автомобиль / автобус', '5': 'Пешком', '9': 'Автомобиль и пешком' };
   var PURPOSE_LABELS = { '1': 'Конференция / бизнес', '2': 'Визит', '3': 'Туризм / отдых', '4': 'Посещение родственников или друзей', '5': 'Трудоустройство', '6': 'Учёба', '7': 'ПМЖ', '8': 'Возвращение', '9': 'Иное', 'A': 'Обслуживание', 'W': 'Дипломатия / служба', 'G': 'Транзит' };
 
-  var state = { destroyed: false, cfg: null, index: 0, busy: false, collapsed: false, kind: '', short: '', lastHtml: '', lastActions: {} };
+  var state = {
+    destroyed: false, cfg: null, index: 0, busy: false, collapsed: false, kind: '', short: '',
+    lastHtml: '', lastActions: {}, nonce: INITIAL_NONCE, bridgeFrame: null, success: null, qrPromise: null, finished: false
+  };
   var timers = [];
 
   function later(fn, ms) {
     var id = setTimeout(function () { if (!state.destroyed) fn(); }, ms);
     timers.push(id);
     return id;
+  }
+  function assetUrl(name) {
+    return PAGES_ORIGIN + BASE_PATH + name;
+  }
+
+  // The official form is a 1600px-wide PC layout with user-scalable=no. On phones the panel and
+  // this stylesheet make the NIA page readable and usable (desktop is untouched: all inside a media query).
+  var PAGE_CSS = [
+    '@media (max-width:900px){',
+    'html,body{overflow-x:hidden}',
+    'body{padding-bottom:76px!important}',
+    '#app>div{min-width:0!important;height:auto!important;min-height:0!important}',
+    '.header .wrapper{width:auto!important;margin:0!important;padding:8px 12px!important;height:auto!important;min-height:52px;flex-wrap:wrap;gap:6px}',
+    '.header .wrapper .logo{min-width:0;flex:1 1 100%}',
+    '.header .wrapper .logo img{width:32px!important;height:36px!important;margin-right:8px!important}',
+    '.header .wrapper .logo span{font-size:15px!important;line-height:1.25;white-space:normal}',
+    '.page-container{width:auto!important;max-width:100%!important;min-width:0!important;margin:0 auto!important;padding:12px 12px 24px!important}',
+    '.page-container>.title{width:auto!important;max-width:100%!important;height:auto!important;padding:2px 4px!important;font-size:17px!important}',
+    '.page-container>ul{display:block!important;width:auto!important;max-width:100%!important;margin:0!important;padding:0!important}',
+    '.page-container>ul>li{display:flex!important;width:auto!important;max-width:100%!important;min-width:0!important;margin:10px 0!important;padding:14px 74px 14px 14px!important;box-sizing:border-box!important;font-size:16px!important;line-height:1.4!important}',
+    '.page-container>ul>li .card-left{min-width:0;flex:1 1 auto;line-height:1.35!important}',
+    '.page-container>ul>li img{width:48px!important;height:44px!important;right:12px!important}',
+    '.page-container[data-v-04109273]{padding-top:12px!important}',
+    '.el-steps{display:none!important}',
+    '.form-content{padding:10px 0!important}',
+    '.el-form{width:auto!important;max-width:100%!important}',
+    '.el-form-item{margin-bottom:14px!important}',
+    '.el-form-item__label,.el-form--label-left .el-form-item__label{float:none!important;display:block!important;width:auto!important;max-width:100%!important;text-align:left!important;line-height:1.35!important;padding:0 0 4px!important;font-size:14px!important;white-space:normal!important}',
+    '.el-form-item__content,.no-label .el-form-item__content{margin-left:0!important;width:auto!important;max-width:100%!important;line-height:1.45!important}',
+    '.page-container .el-form-item__content>div{max-width:100%!important}',
+    '.page-container .el-form-item__content [style*="width"]{max-width:100%!important}',
+    '.page-container .el-input,.page-container .el-select,.page-container .el-cascader,.page-container .el-textarea,.page-container .el-date-editor.el-input{width:100%!important;max-width:100%!important}',
+    '.page-container .el-input__inner{width:100%!important;font-size:16px!important}',
+    '.page-container .el-textarea__inner{width:100%!important;font-size:16px!important}',
+    '.el-dialog{width:calc(100vw - 20px)!important;max-width:calc(100vw - 20px)!important;margin-top:6vh!important}',
+    '.el-message-box{width:calc(100vw - 24px)!important;max-width:calc(100vw - 24px)!important}',
+    '.page-container .el-radio-group{white-space:normal!important}',
+    '.page-container .el-radio{margin-right:10px!important;white-space:normal!important}',
+    '.page-container .el-upload-dragger{width:auto!important;max-width:100%!important;height:auto!important;min-height:130px}',
+    '.page-container .el-upload-dragger .el-icon-upload{margin:20px 0 6px!important}',
+
+    '.footer{height:auto!important;min-width:0!important;padding:14px 12px!important;font-size:12px!important}',
+    '.info-content{display:block!important;width:auto!important;max-width:100%!important}',
+    '.info-content ul{width:auto!important;max-width:100%!important;margin:10px 0!important;padding:0 10px!important}',
+    '.info-content ul li{width:auto!important;font-size:15px!important;padding:10px 0!important;line-height:1.5!important}',
+    '.info-content ul li.line-qr-code{display:block!important}',
+    'ul li .item-label{width:44%!important;padding:0 10px 0 0!important}',
+    'ul li.line-qr-code .qr-code-wrap .qr-code{width:min(300px,76vw)!important}',
+    '.info-content [style*="width"]{max-width:100%!important}',
+    '.btn-group,.btn-group[data-v]{position:static!important;width:auto!important;max-width:100%!important;display:flex!important;flex-wrap:wrap!important;gap:8px!important;justify-content:center!important;margin:10px 0!important}',
+    '.btn-group .btn{width:auto!important;min-width:110px;margin:0!important;padding-left:14px!important;padding-right:14px!important}',
+    '}'
+  ].join('\n');
+  function installPageCss() {
+    try {
+      var vp = document.querySelector('meta[name="viewport"]');
+      if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1');
+      if (document.getElementById('nia-arrival-page-css')) return;
+      var st = document.createElement('style');
+      st.id = 'nia-arrival-page-css';
+      st.textContent = PAGE_CSS;
+      (document.head || document.documentElement).appendChild(st);
+    } catch (e) { /* ignore */ }
   }
   function sleep(ms) { return new Promise(function (resolve) { later(resolve, ms); }); }
   function clearTimers() { timers.forEach(function (id) { clearTimeout(id); }); timers = []; }
@@ -317,12 +391,23 @@
     '.btn-primary{background:#1d4ed8;border-color:#1d4ed8;color:#fff}.btn-primary:hover{background:#1a44bd;border-color:#1a44bd}',
     '.btn-ghost{background:transparent}',
     '.btn-wide{width:100%;padding:11px 14px;font-size:14px;margin-bottom:6px}',
+    '.qr-box{display:flex;justify-content:center;margin:0 0 10px;padding:10px;background:#fff;border:1px solid #e3e9f4;border-radius:12px}',
+    '.qr-img{display:block;width:min(248px,64vw);height:auto;border-radius:6px}',
+    '.done-name{font-size:13px;line-height:1.45;margin:0 0 10px;text-align:center;color:#16203a;word-break:break-word}',
+    '.qr-actions{margin:0 0 8px}',
+    '.qr-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px}',
+    '.qr-row .btn{flex:1 1 120px}',
+    '.qr-msg{margin:6px 0 0!important;color:#b91c1c!important}',
     '.muted{color:#5f6b82;font-size:12px!important;margin:8px 0 0!important}',
     '.mini{display:flex;align-items:center;gap:8px;background:#10234f;color:#fff;padding:9px 12px;border-radius:999px;box-shadow:0 12px 34px rgba(10,25,60,.35);font:13px/1.3 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;cursor:pointer;max-width:calc(100vw - 28px);white-space:nowrap}',
     '.mini .dot{width:9px;height:9px;border-radius:50%;background:#7dd3fc;flex:none}',
     '.mini .dot.ok{background:#4ade80}.mini .dot.err{background:#f87171}.mini .dot.live{background:#fb923c}',
     '.mini .mini-txt{overflow:hidden;text-overflow:ellipsis;font-weight:600}',
     '.mini .mini-btn{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:2px 9px;font-size:11.5px;flex:none}',
+    '.mini.mini-start{background:linear-gradient(120deg,#10234f,#1d4ed8);padding:12px 14px;gap:9px;box-shadow:0 12px 34px rgba(10,25,60,.45);border:1px solid rgba(255,255,255,.22);touch-action:manipulation}',
+    '.mini.mini-start .dot{background:#7dd3fc}',
+    '.mini.mini-start .mini-txt{font-size:15px;font-weight:700;white-space:nowrap}',
+    '.mini.mini-start .mini-btn{background:#fff;color:#1d4ed8;border-color:#fff;font-weight:700;padding:3px 9px}',
     '@media (prefers-reduced-motion:reduce){.spin{animation-duration:2.5s}}'
   ].join('\n');
 
@@ -350,6 +435,15 @@
           var fn = currentActions[el.getAttribute('data-act')];
           if (typeof fn === 'function') fn();
         });
+        if (el.classList && el.classList.contains('mini')) {
+          el.addEventListener('keydown', function (ev) {
+            if (ev.key !== 'Enter' && ev.key !== ' ') return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            var fn = currentActions[el.getAttribute('data-act')];
+            if (typeof fn === 'function') fn();
+          });
+        }
       })(els[i]);
     }
   }
@@ -386,8 +480,68 @@
     setMini('', 'ожидание данных из настроек');
     paint('<div class="panel">' + header('', 'Помощник NIA') + '<div class="body">' +
       '<div class="row"><span class="spin"></span><span>Ожидание данных из настроек…</span></div>' +
-      '<p>Открываем окно передачи данных. Если оно не появилось — разрешите всплывающие окна для s.nia.gov.cn и нажмите закладку ещё раз.</p>' +
+      '<p>Открываем окно передачи данных. Если оно не появилось — разрешите всплывающие окна для s.nia.gov.cn и нажмите кнопку ещё раз.</p>' +
       '<div class="btns">' + btn('Закрыть', 'close', 'btn-ghost') + '</div></div></div>', { close: closeOverlay });
+  }
+
+  // Userscript mode (phone/tablet): the loader is already on the page, so show one floating
+  // pill button. One tap asks bridge for the saved config, fills the form, submits it and shows
+  // the QR code in the panel. Nothing is sent to NIA until the user taps it.
+  function showStart() {
+    if (state.destroyed) return;
+    state.collapsed = false;
+    setMini('', 'нажмите, чтобы заполнить карту');
+    var html = '<div class="mini mini-start" data-act="go" role="button" tabindex="0" title="Заполнить карту NIA по сохранённым данным и получить QR-код">' +
+      '<span class="dot"></span><span class="mini-txt">Заполнить карту NIA</span><span class="mini-btn">▶</span></div>';
+    state.lastHtml = html;
+    state.lastActions = { go: requestConfig };
+    currentActions = { go: requestConfig };
+    mount.innerHTML = html;
+    bindActions();
+  }
+
+  function clearBridgeFrame() {
+    if (state.bridgeFrame) {
+      try { if (state.bridgeFrame.parentNode) state.bridgeFrame.parentNode.removeChild(state.bridgeFrame); } catch (e) { /* ignore */ }
+      state.bridgeFrame = null;
+    }
+  }
+  function bridgeUrl(extra) {
+    var u = assetUrl('bridge.html') + '?nonce=' + encodeURIComponent(state.nonce) + '&v=' + Date.now();
+    if (LOCAL_TEST) u += '&nia=' + encodeURIComponent(TEST_NIA_ORIGIN);
+    return u + (extra || '');
+  }
+  // Ask bridge.html (Pages origin) for the saved config. It must be a top-level window: browsers
+  // partition or block third-party storage inside iframes, so a hidden iframe would not see the
+  // saved settings. The popup/tab is opened straight from the tap/click gesture, reads the config
+  // from the Pages localStorage, sends it here and closes itself.
+  function requestConfig() {
+    if (state.destroyed || state.cfg || state.busy) return;
+    openBridgePopup();
+  }
+  function openBridgePopup() {
+    if (state.destroyed || state.cfg || state.busy) return;
+    clearBridgeFrame();
+    if (!state.nonce) state.nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    var p = null;
+    try {
+      p = window.open(bridgeUrl(''), 'niaArrivalBridge', 'width=460,height=620,menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=yes');
+    } catch (e) { p = null; }
+    if (!p) {
+      showError('Браузер заблокировал окно', [
+        'Разрешите всплывающие окна для s.nia.gov.cn и нажмите «Повторить».',
+        'На телефоне окно открывается новой вкладкой — после передачи данных вернитесь на эту вкладку.'
+      ], [{ label: 'Повторить', primary: true, fn: requestConfig }]);
+      return;
+    }
+    showProgress('Получаем данные', 'Передаём данные из помощника… Если открылась новая вкладка — вернитесь сюда после передачи.');
+    later(function () {
+      if (state.destroyed || state.cfg || state.busy) return;
+      showError('Данные не получены', [
+        'Окно передачи данных не ответило. Проверьте, что сайт помощника открыт в этом же браузере и данные сохранены.',
+        'Разрешите всплывающие окна для s.nia.gov.cn и повторите.'
+      ], [{ label: 'Повторить', primary: true, fn: requestConfig }]);
+    }, 60000);
   }
 
   function showProgress(title, text) {
@@ -446,7 +600,7 @@
       html += '<button type="button" class="btn ' + (i === index ? 'btn-ghost' : 'btn-primary') + '" data-act="' + act + '">' + (i === index ? 'Повторить: ' : 'Проверить: ') + esc(tr.label) + '</button>';
       (function (idx) { acts[act] = function () { runFor(idx); }; })(i);
     });
-    html += '</div><p class="muted">Это тренировка: в NIA ничего не отправлено. Боевой режим включается в настройках на сайте помощника.</p></div></div>';
+    html += '</div><p class="muted">Это тренировка: в NIA ничего не отправлено. Чтобы получить QR-код, выключите тренировку в помощнике (раздел «Проверка и запуск»).</p></div></div>';
     paint(html, acts);
   }
 
@@ -474,22 +628,47 @@
     });
   }
 
-  function showLiveSuccess(index) {
+  function showLiveSuccess(index, info) {
+    info = info || {};
     var cfg = state.cfg, t = cfg.travelers[index], next = cfg.travelers[index + 1];
+    var qr = info.qrDataUrl || '';
+    var rec = info.receipt || null;
+    var svm = state.success && state.success.vm;
     setMini('ok', 'готово: ' + t.label + (next ? ' · далее: ' + next.label : ''));
-    var html = '<div class="panel">' + header('ok', 'Готово: QR-код для ' + t.label) + '<div class="body">';
-    html += '<div class="msg ok"><b>Заявка отправлена в NIA.</b> QR-код для <b>' + esc(t.label) + '</b> — на странице NIA (в центре).</div>';
-    html += '<p>Сохраните QR: кнопка <b>«Скачать»</b> (PDF-квитанция) или <b>«Отправить»</b> на email <b>' + esc(t.email) + '</b> — он уже подставлен в окне отправки. На одну квитанцию даётся 2 действия (скачивание и/или email).</p>';
-    if (next) {
-      html += '<div class="msg warn"><b>Сначала сохраните QR ' + esc(t.label) + '.</b> После нажатия кнопки ниже страница успеха сменится на заявку для «' + esc(next.label) + '».</div>';
-      html += btn('Заполнить для: ' + next.label, 'next', 'btn-primary btn-wide');
-    } else {
-      html += '<div class="msg ok"><b>Все путешественники заполнены (' + cfg.travelers.length + ' из ' + cfg.travelers.length + ').</b> Сохраните последний QR. После поездки верните в настройках режим «Проверка без отправки».</div>';
-    }
-    html += '<div class="btns">' + btn('Закрыть панель', 'close', 'btn-ghost') + '</div></div></div>';
+    var html = '<div class="panel">' + header('ok', 'Готово! QR-код: ' + t.label) + '<div class="body">';
+    if (qr) html += '<div class="qr-box"><img class="qr-img" src="' + qr + '" alt="QR-код въездной карты NIA"></div>';
+    else html += '<div class="msg warn"><b>Карта отправлена в NIA.</b> QR-код показан на странице NIA под этой панелью.</div>';
+    html += '<div class="done-name"><b>' + esc((rec && rec.ywxm) || (t.surname + ' ' + t.given)) + '</b><br>Документ ' + esc(t.idNumber) + ' · заявка принята NIA</div>';
     var acts = { close: closeOverlay };
-    if (next) acts.next = function () { runFor(index + 1); };
+    if (qr) {
+      var fn = ('NIA-QR-' + (t.surname || 'traveler') + '-' + (t.idNumber || '') + '.png').replace(/[^A-Za-z0-9._-]+/g, '_');
+      html += '<div class="qr-actions"><a class="btn btn-primary btn-wide" download="' + esc(fn) + '" href="' + qr + '">Скачать QR (PNG)</a>';
+      if (svm && typeof svm.handleDownload === 'function') {
+        html += '<div class="qr-row">' + btn('PDF-квитанция (NIA)', 'pdf') + btn('На email', 'email') + '</div>';
+        acts.pdf = function () {
+          try { svm.handleDownload(); } catch (e) { setQrMsg('Не удалось запустить скачивание PDF: ' + errMessage(e)); }
+        };
+        acts.email = function () {
+          try { svm.handleSendEmail(); } catch (e) { setQrMsg('Не удалось открыть отправку на email: ' + errMessage(e)); }
+        };
+      }
+      html += '</div>';
+    }
+    html += '<p class="qr-msg muted" hidden></p>';
+    if (next) {
+      html += btn('Далее: ' + next.label + ' →', 'next', 'btn-primary btn-wide');
+      acts.next = function () { runFor(index + 1); };
+      html += '<p class="muted">Сначала сохраните QR текущего путешественника: после перехода страница NIA покажет заявку следующего.</p>';
+    } else {
+      html += '<div class="msg ok"><b>Все путешественники готовы (' + cfg.travelers.length + ' из ' + cfg.travelers.length + ').</b> Сохраните последний QR — и можно ехать.</div>';
+    }
+    html += '<p class="muted">PNG сохраняется прямо из панели и не тратит лимит NIA. PDF и email — официальные квитанции NIA (на одну квитанцию даётся 2 действия). На iPhone, если PNG открылся вместо скачивания, нажмите и удерживайте картинку → «Сохранить в Фото». Не запускайте помощника заново для уже отправленного путешественника — NIA создаст дубликат.</p>';
+    html += '</div></div>';
     paint(html, acts);
+  }
+  function setQrMsg(text) {
+    var el = mount.querySelector('.qr-msg');
+    if (el) { el.textContent = text; el.hidden = false; }
   }
 
   // ---------------------------------------------------------------- Vue helpers
@@ -507,6 +686,68 @@
       for (var i = 0; i < ch.length; i++) walk(ch[i]);
     })(root);
     return out;
+  }
+  // Vue component behind NIA's Success page: holds param.ywbh and receiptList (qrCode, ywxm, ...).
+  function findSuccessVm(root) {
+    var out = null;
+    (function walk(vm) {
+      if (!vm || out) return;
+      if (vm.$data && vm.$data.param && vm.$data.param.ywbh != null && Array.isArray(vm.$data.receiptList)) { out = vm; return; }
+      var ch = vm.$children || [];
+      for (var i = 0; i < ch.length; i++) walk(ch[i]);
+    })(root);
+    return out;
+  }
+  function qrFromDom(root) {
+    try {
+      var scope = (root && root.$el && root.$el.querySelector) ? root.$el : document;
+      var cv = scope.querySelector('.line-qr-code canvas') || document.querySelector('.line-qr-code canvas');
+      if (cv) {
+        try { var u = cv.toDataURL('image/png'); if (u && u.length > 200) return u; } catch (e) { /* ignore */ }
+      }
+      var imgs = document.querySelectorAll('.line-qr-code img');
+      for (var i = 0; i < imgs.length; i++) {
+        if (imgs[i].className && String(imgs[i].className).indexOf('logo') >= 0) continue;
+        if (imgs[i].src && /^data:image\//.test(imgs[i].src)) return imgs[i].src;
+      }
+    } catch (e) { /* ignore */ }
+    return '';
+  }
+  function loadQrLib() {
+    if (window.qrcode) return Promise.resolve(window.qrcode);
+    if (state.qrPromise) return state.qrPromise;
+    state.qrPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = assetUrl('qrgen.js') + '?v=1.4.4';
+      s.onload = function () { if (window.qrcode) resolve(window.qrcode); else { state.qrPromise = null; reject(new Error('qrgen.js не загрузился')); } };
+      s.onerror = function () { state.qrPromise = null; reject(new Error('Не удалось загрузить генератор QR-кода')); };
+      (document.head || document.documentElement).appendChild(s);
+    });
+    return state.qrPromise;
+  }
+  // Draw the receipt QR locally as a PNG (does not use NIA's 2-action download/email limit).
+  function renderQrPng(text, targetPx) {
+    return loadQrLib().then(function (qrcode) {
+      var qr = qrcode(0, 'M');
+      qr.addData(String(text));
+      qr.make();
+      var n = qr.getModuleCount(), margin = 4;
+      var scale = Math.max(2, Math.floor((targetPx || 760) / (n + margin * 2)));
+      var size = (n + margin * 2) * scale;
+      var cv = document.createElement('canvas');
+      cv.width = size; cv.height = size;
+      var ctx = cv.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#000000';
+      for (var r = 0; r < n; r++) {
+        for (var c = 0; c < n; c++) {
+          if (qr.isDark(r, c)) ctx.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+        }
+      }
+      var url = cv.toDataURL('image/png');
+      if (!url || url.length < 200) throw new Error('QR не сформирован');
+      return url;
+    });
   }
   function pushRoute(router, path) {
     return new Promise(function (resolve) {
@@ -548,6 +789,8 @@
     if (!state.cfg.travelers[index]) return;
     state.busy = true;
     state.index = index;
+    state.finished = false;
+    state.success = null;
     var cfg = state.cfg;
     var t = cfg.travelers[index];
     var mode = cfg.mode === 'live' ? 'live' : 'dry';
@@ -556,7 +799,7 @@
     (async function () {
       try {
         var root = await waitFor(findRoot, 3000, 100);
-        if (!root) throw new Error('Не найден Vue-корень страницы NIA. Откройте въездную карту на s.nia.gov.cn и нажмите закладку ещё раз.');
+        if (!root) throw new Error('Не найден Vue-корень страницы NIA. Откройте въездную карту на s.nia.gov.cn и нажмите кнопку «Заполнить карту NIA» ещё раз.');
         var router = root.$router, store = root.$store;
         if (!router || !store) throw new Error('Не удалось получить router/store страницы NIA. Обновите страницу и попробуйте ещё раз.');
 
@@ -586,7 +829,7 @@
         await pushRoute(router, '/entry-registation-form');
         var w = await waitFor(function () { return findWrapper(root); }, 7000, 120);
         if (state.destroyed) return;
-        if (!w) throw new Error('Форма NIA не загрузилась (не найден компонент формы). Попробуйте нажать закладку ещё раз.');
+        if (!w) throw new Error('Форма NIA не загрузилась (не найден компонент формы). Попробуйте нажать кнопку «Заполнить карту NIA» ещё раз.');
 
         // make sure the wrapper holds our complete data (it merges store.formData at creation)
         w.formData = Object.assign({}, w.formData, JSON.parse(JSON.stringify(fd)));
@@ -611,11 +854,13 @@
   function submitViaWrapper(w, root, t, index) {
     var cfg = state.cfg;
     var mode = cfg.mode === 'live' ? 'live' : 'dry';
-    var origApi = w.$getApi;
-    if (typeof origApi !== 'function') origApi = root.$getApi;
+    // Keep a reference to the page's real API method: the form wrapper may stay alive between
+    // travelers (next / retry), and without this we would wrap our own wrapper and stall.
+    var origApi = w.__niaArrivalOrigApi || w.$getApi || root.$getApi;
+    w.__niaArrivalOrigApi = origApi;
     if (typeof origApi !== 'function') {
       state.busy = false;
-      showError('Не удалось запустить отправку', ['На странице NIA не найден метод отправки данных. Обновите страницу и нажмите закладку ещё раз.']);
+      showError('Не удалось запустить отправку', ['На странице NIA не найден метод отправки данных. Обновите страницу и нажмите кнопку «Заполнить карту NIA» ещё раз.']);
       return;
     }
     var saveCalled = false;
@@ -661,10 +906,36 @@
             showLiveError(index, 'Ответ сервера получен, но страница с QR-кодом не открылась. Не отправляйте данные повторно — проверьте страницу NIA.', true);
             return;
           }
-          waitFor(successDomReady, 9000, 150).then(function (ready) {
+          waitFor(successDomReady, 9000, 150).then(function () {
             if (state.destroyed) return;
-            state.busy = false;
-            later(function () { if (!state.destroyed) showLiveSuccess(index); }, ready ? 200 : 0);
+            // The Success page component fetches /receipt/v1 and stores the result in receiptList;
+            // qrCode from there lets us draw a crisp QR right in the panel.
+            waitFor(function () { return findSuccessVm(root); }, 5000, 150).then(function (vm) {
+              if (state.destroyed) return;
+              var done = false;
+              function finish(rc) {
+                if (state.destroyed || done) return;
+                done = true;
+                state.busy = false;
+                state.success = { vm: vm || null, receipt: rc || null };
+                var qrText = rc && rc.qrCode ? String(rc.qrCode) : '';
+                function fallback() {
+                  if (state.destroyed) return;
+                  showLiveSuccess(index, { qrDataUrl: qrFromDom(root), receipt: rc || null });
+                }
+                if (!qrText) { fallback(); return; }
+                renderQrPng(qrText, 760).then(function (url) {
+                  if (state.destroyed) return;
+                  if (url) showLiveSuccess(index, { qrDataUrl: url, receipt: rc || null });
+                  else fallback();
+                }, fallback);
+              }
+              if (!vm) { finish(null); return; }
+              waitFor(function () {
+                var list = vm.$data && vm.$data.receiptList;
+                return list && list.length && list[0] && list[0].qrCode ? list[0] : null;
+              }, 6000, 150).then(finish);
+            });
           });
         });
         return res;
@@ -691,19 +962,23 @@
     if (state.destroyed) return;
     if (ev.origin !== PAGES_ORIGIN) return;
     var d = ev.data;
-    if (!d || typeof d !== 'object' || d.nonce !== NONCE) return;
+    if (!d || typeof d !== 'object' || !state.nonce || d.nonce !== state.nonce) return;
 
     if (d.type === 'NIA_BRIDGE_READY') {
       if (!ev.source) return;
-      try { ev.source.postMessage({ type: 'NIA_READY', nonce: NONCE }, PAGES_ORIGIN); } catch (e) { /* ignore */ }
+      try { ev.source.postMessage({ type: 'NIA_READY', nonce: state.nonce }, PAGES_ORIGIN); } catch (e) { /* ignore */ }
       return;
     }
     if (d.type === 'NIA_CONFIG' && !state.cfg) {
       var cfg = d.config;
       var errs = validateConfig(cfg);
-      try { if (ev.source) ev.source.postMessage({ type: 'NIA_ACK', nonce: NONCE, ok: true }, PAGES_ORIGIN); } catch (e) { /* ignore */ }
+      try { if (ev.source) ev.source.postMessage({ type: 'NIA_ACK', nonce: state.nonce, ok: true }, PAGES_ORIGIN); } catch (e) { /* ignore */ }
+      clearBridgeFrame();
       if (errs.length) {
-        showError('Данные не готовы к запуску', errs, []);
+        showError('Данные не готовы к запуску', errs, [
+          { label: 'Исправить в помощнике', primary: true, fn: function () { try { window.open(assetUrl('index.html'), '_blank'); } catch (e) { /* ignore */ } } },
+          { label: 'Повторить', fn: requestConfig }
+        ]);
         return;
       }
       state.cfg = cfg;
@@ -715,12 +990,14 @@
     if (state.destroyed) return;
     state.destroyed = true;
     clearTimers();
+    clearBridgeFrame();
     window.removeEventListener('message', onMessage);
     try { host.remove(); } catch (e) { /* ignore */ }
     try { delete window.__NIA_ARRIVAL__; } catch (e) { /* ignore */ }
   }
 
+  installPageCss();
   window.addEventListener('message', onMessage);
-  window.__NIA_ARRIVAL__ = { version: '1.0.0', destroy: destroy };
-  showWaiting();
+  window.__NIA_ARRIVAL__ = { version: '2.0.0', destroy: destroy };
+  if (UM) showStart(); else showWaiting();
 })();
