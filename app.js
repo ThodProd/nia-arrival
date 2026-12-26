@@ -999,7 +999,7 @@
     cfg.travelers.forEach(function (t, i) {
       var photoHtml = t.photo
         ? '<img alt="Фото страницы паспорта: ' + esc(t.label) + '" src="data:image/jpeg;base64,' + t.photo + '">'
-        : '<span>Нет фото<br>загрузите страницу<br>паспорта с данными</span>';
+        : '<img class="passport-guide" src="passport-guide.svg" alt="Пример страницы паспорта с фото и данными">';
       html += '<div class="traveler" data-index="' + i + '">' +
         '<div class="traveler-head">' +
           '<div class="t-title">' +
@@ -1014,10 +1014,7 @@
             '<label class="btn btn-small">' + (t.photo ? 'Загрузить другое фото' : 'Загрузить фото <span class="req-star">*</span>') + '<input type="file" accept="image/*" data-photo="' + i + '" hidden></label>' +
             '<div class="photo-frame' + (t.photo ? ' has-photo' : '') + '">' + photoHtml + '</div>' +
             (t.photo ? '<div class="photo-actions"><button type="button" class="btn btn-small" data-act="editPhoto">Редактировать / распознать</button></div>' : '') +
-            '<p class="hint">' + (t.photo ? 'JPEG ' + fmtBytes(b64Bytes(t.photo)) + ' (лимит NIA — 100 КБ).' : 'Любой формат изображения — сожмём до JPEG ≤ 100 КБ.') + '</p>' +
-            '<p class="hint">' + (t.photo
-              ? 'Нажмите «Редактировать / распознать», чтобы обрезать фото или заново распознать паспорт.'
-              : 'Откроется редактор: при необходимости поправьте рамку — фамилия, имя и данные документа распознаются автоматически.') + '</p>' +
+            '<p class="hint">' + (t.photo ? fmtBytes(b64Bytes(t.photo)) + ' / 100 КБ' : 'Только страница с фото и данными') + '</p>' +
           '</div>' +
           '<div class="fields">' +
             '<div class="grid grid-2">' +

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 154">
+<rect x="3" y="3" width="234" height="148" rx="10" fill="#eaf1f8" stroke="#7186a4" stroke-width="2"/>
+<path d="M12 30h216" stroke="#a8b8cd"/>
+<text x="15" y="21" font-family="Arial,sans-serif" font-size="12" font-weight="bold" fill="#38516e">PASSPORT</text>
+<rect x="15" y="39" width="64" height="75" rx="4" fill="#c6d9eb"/>
+<circle cx="47" cy="63" r="13" fill="#718ba6"/>
+<path d="M24 108c0-18 10-29 23-29s23 11 23 29" fill="#718ba6"/>
+<path d="M92 46h98m-98 13h125m-125 13h108m-108 13h122m-122 13h87" stroke="#8da3bc" stroke-width="5" stroke-linecap="round"/>
+<path d="M16 126h208m-208 10h208" stroke="#7186a4" stroke-width="4" stroke-dasharray="5 3"/>
+</svg>
