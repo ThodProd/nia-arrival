@@ -190,6 +190,10 @@
     var ru = o.ru || '';
     // NIA lists Yanbian prefecture instead of Hunchun city; show Hunchun first in Russian so it is clear.
     var preset = cfg && cfg.entry && routeById(cfg.entry.route);
+    if (String(o.code) === '231000') {
+      var borderCity = preset && preset.stayCity === '231000' ? preset.stayLabel : 'Суйфэньхэ';
+      return o.name + ' (' + borderCity + ' / Муданьцзян · ' + (o.en || 'Mudanjiang') + ')';
+    }
     var familiar = preset && preset.stayCity === String(o.code) ? preset.stayLabel : (String(o.code) === '222400' ? 'Хуньчунь' : '');
     if (familiar && ru && ru.indexOf(familiar) !== 0) ru = familiar + ' / ' + ru;
     var extra = [];
@@ -817,11 +821,8 @@
     note.className = 'mode-banner ' + (live ? 'mode-banner-live' : 'mode-banner-test');
     $('modeTitle').textContent = live ? 'Режим отправки' : 'Тестовый режим';
     $('modeDescription').textContent = live
-      ? 'Кнопка в разделе 4 отправит карту в NIA и покажет QR-код.'
-      : 'Можно проверить анкету без отправки. Данные в NIA не передаются.';
-    $('modeStep').textContent = live
-      ? 'В день поездки отправьте карту и сохраните QR-код.'
-      : 'В разделе 4 проверьте анкету. Для отправки выключите тестовый режим сверху.';
+      ? 'Отправьте анкету в разделе 4, чтобы получить QR-код.'
+      : 'Заполните и сохраните анкету. При въезде загрузите её и отправьте.';
   }
 
   // The port dropdown mirrors NIA: only checkpoints of the selected entry region for the selected
@@ -922,14 +923,36 @@
     var el = $('addrBytes');
     el.textContent = bytes + ' / ' + ADDR_LIMIT + ' байт';
     el.classList.toggle('over', bytes > ADDR_LIMIT);
-    $('addrDetail').classList.toggle('invalid', bytes > ADDR_LIMIT || (cfg.stay.addrDetail.length > 0 && !ALLOWED_ADDR_RE.test(cfg.stay.addrDetail)));
+    var invalidChars = cfg.stay.addrDetail.length > 0 && !ALLOWED_ADDR_RE.test(cfg.stay.addrDetail);
+    $('addrDetail').classList.toggle('invalid', bytes > ADDR_LIMIT || invalidChars);
+    var error = $('addrError');
+    error.hidden = !invalidChars && bytes <= ADDR_LIMIT;
+    error.textContent = invalidChars ? 'Введите адрес латиницей или иероглифами.' : (bytes > ADDR_LIMIT ? 'Адрес превышает 100 байт.' : '');
+  }
+
+  var transitVisibleCount = 1;
+
+  function updateTransitVisibility() {
+    var count = cfg && cfg.stay && Array.isArray(cfg.stay.transit) ? cfg.stay.transit.length : 0;
+    transitVisibleCount = Math.min(3, Math.max(transitVisibleCount, count, 1));
+    document.querySelectorAll('.transit-slot').forEach(function (el, i) {
+      el.hidden = i >= transitVisibleCount;
+      var remove = el.querySelector('.transit-remove');
+      if (remove) remove.hidden = i === 0 && !count;
+    });
+    $('addTransit').hidden = transitVisibleCount >= 3;
   }
 
   function renderTransit() {
+    updateTransitVisibility();
     var tr = (cfg.stay && Array.isArray(cfg.stay.transit)) ? cfg.stay.transit : [];
     ['transit1', 'transit2', 'transit3'].forEach(function (id, i) {
       var sel = $(id);
-      if (sel) sel.value = tr[i] ? tr[i].code : '';
+      if (sel) {
+        var option = sel.querySelector('option[value="231000"]');
+        if (option) option.textContent = placeLabel(entryCityByCode('231000'));
+        sel.value = tr[i] ? tr[i].code : '';
+      }
       syncSearchSelect(id);
     });
   }
@@ -1369,7 +1392,8 @@
       if (!el) return;
       // In «Другое» (manual) mode every auto-suggestion button is hidden entirely.
       el.hidden = !preset;
-      el.innerHTML = '<span class="qb-cap">' + esc(cap) + '</span><span class="qb-val">' + esc(val) + '</span>';
+      el.innerHTML = (id.indexOf('qTransit') === 0 ? '' : '<span class="qb-cap">' + esc(cap) + '</span>') +
+        '<span class="qb-val">' + esc(val) + '</span>';
       el.title = title;
       el.setAttribute('aria-label', cap + ': ' + val + '. ' + title);
       el.classList.toggle('is-current', !!current);
@@ -2865,6 +2889,25 @@
   }
 
   function bindEvents() {
+    document.querySelectorAll('[data-remove-transit]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var index = Number(button.getAttribute('data-remove-transit')) - 1;
+        var codes = ['transit1', 'transit2', 'transit3'].map(function (id) { return $(id).value; });
+        codes.splice(index, 1);
+        cfg.stay.transit = normalizeTransit(codes.filter(Boolean));
+        transitVisibleCount = Math.max(1, transitVisibleCount - 1);
+        renderTransit();
+        refreshLight();
+        scheduleSave();
+      });
+    });
+    $('addTransit').addEventListener('click', function () {
+      transitVisibleCount = Math.min(3, transitVisibleCount + 1);
+      updateTransitVisibility();
+      var slot = $('transit' + transitVisibleCount);
+      var toggle = slot && slot.parentElement.querySelector('.ss-toggle');
+      if (toggle) toggle.focus();
+    });
     document.addEventListener('click', function (ev) {
       var routeBtn = ev.target.closest ? ev.target.closest('[data-route]') : null;
       if (routeBtn) {

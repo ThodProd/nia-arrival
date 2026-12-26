@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>NIA Arrival Card — помощник заполнения</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314306b'/%3E%3Ctext x='32' y='42' font-family='Segoe UI,Arial' font-size='26' font-weight='700' fill='%23fff' text-anchor='middle'%3ENIA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=20261228-5">
+  <link rel="stylesheet" href="styles.css?v=20261228-22">
 </head>
 <body>
 <header class="hero">
@@ -36,27 +36,14 @@
       <span class="num" aria-hidden="true">0</span>
       <h2 id="routeTitle">Откуда вы заезжаете в Китай?</h2>
     </div>
-    <p class="hint route-lead">Выберите переход или «Другое» для ручного ввода.</p>
     <div id="routeButtons" class="route-groups" role="group" aria-label="Популярные погранпереходы"></div>
-    <p class="route-note" id="routeNote" role="status" aria-live="polite"></p>
   </section>
 
   <section class="card mode-card" aria-labelledby="modeTitle">
     <div id="modeNote" class="mode-banner" role="status" aria-live="polite">
       <strong id="modeTitle">Тестовый режим</strong>
-      <span id="modeDescription">Можно проверить анкету без отправки. Данные в NIA не передаются.</span>
+      <span id="modeDescription">Заполните и сохраните анкету. При въезде загрузите её и отправьте.</span>
     </div>
-  </section>
-
-  <section class="card intro">
-    <h2>Как это работает</h2>
-
-    <ol class="how">
-      <li>Заполните анкету и сохраните её в браузере.</li>
-      <li id="modeStep">В разделе 4 проверьте анкету. Для отправки выключите тестовый режим сверху.</li>
-    </ol>
-    <p class="req-legend small"><span class="req-star">*</span> <span class="muted">Поля, отмеченные красной звёздочкой, обязательны — без них NIA не примет карту.</span></p>
-
   </section>
 
   <section class="card" id="secEntry">
@@ -94,7 +81,6 @@
         </div>
       </div>
     </div>
-    <p class="hint">Поиск по названию или коду доступен в каждом списке.</p>
   </section>
 
   <section class="card" id="secStay">
@@ -102,6 +88,8 @@
       <span class="num">2</span>
       <h2>Пребывание в Китае</h2>
     </div>
+    <div class="stay-group">
+      <h3>Проживание</h3>
     <div class="grid grid-2 stay-top-grid">
       <div class="field req">
         <span>Провинция (первый адрес пребывания)</span>
@@ -111,7 +99,7 @@
         </div>
       </div>
       <div class="field req">
-        <span>Город назначения (где вы остаётесь дольше всего) — в скобках русское и латинское название</span>
+        <span>Город назначения (где вы остаётесь дольше всего)</span>
         <div class="quick-row">
           <select id="stayCity" aria-label="Город назначения"></select>
           <button type="button" class="quick-btn" id="qStayCity" data-quick="stayCity" title="Подставить город назначения"><span class="qb-cap">Город назначения</span><span class="qb-val">Хуньчунь</span></button>
@@ -120,38 +108,45 @@
     </div>
     <label class="field req">
       <span>Полный адрес отеля (латиницей или иероглифами)</span>
-      <textarea id="addrDetail" rows="2" spellcheck="false" placeholder="Room …, Street …, District, City, Province, China"></textarea>
+      <span class="err-text" id="addrError" hidden></span>
+      <textarea id="addrDetail" rows="2" spellcheck="false" aria-describedby="addrBytes addrError" placeholder="Room …, Street …, District, City, Province, China"></textarea>
+      <span class="counter" id="addrBytes">0 / 100 байт</span>
     </label>
-    <p class="address-hint">Укажите адрес одного отеля в городе назначения.</p>
-    <div class="grid grid-3 top-gap">
-      <div class="field">
+    </div>
+    <div class="stay-group">
+      <h3>Транзит и переезды</h3>
+    <div class="transit-grid">
+      <div class="field transit-slot">
         <span>Город транзита / переезда 1 (в Китае)</span>
         <div class="quick-row">
           <select id="transit1" aria-label="Город транзита / переезда 1"></select>
-          <button type="button" class="quick-btn" id="qTransit1" data-quick="transit1" title="Подставить город транзита"><span class="qb-cap">Транзит 1</span><span class="qb-val">Хуньчунь</span></button>
+          <button type="button" class="quick-btn" id="qTransit1" data-quick="transit1" title="Подставить город транзита"><span class="qb-val">Хуньчунь</span></button>
+          <button type="button" class="transit-remove" data-remove-transit="1" aria-label="Убрать город 1" title="Убрать город">×</button>
         </div>
       </div>
-      <div class="field">
+      <div class="field transit-slot" hidden>
         <span>Город транзита / переезда 2</span>
         <div class="quick-row">
           <select id="transit2" aria-label="Город транзита / переезда 2"></select>
-          <button type="button" class="quick-btn" id="qTransit2" data-quick="transit2" title="Подставить город транзита"><span class="qb-cap">Транзит 2</span><span class="qb-val">Хуньчунь</span></button>
+          <button type="button" class="quick-btn" id="qTransit2" data-quick="transit2" title="Подставить город транзита"><span class="qb-val">Хуньчунь</span></button>
+          <button type="button" class="transit-remove" data-remove-transit="2" aria-label="Убрать город 2" title="Убрать город">×</button>
         </div>
       </div>
-      <div class="field">
+      <div class="field transit-slot" hidden>
         <span>Город транзита / переезда 3</span>
         <div class="quick-row">
           <select id="transit3" aria-label="Город транзита / переезда 3"></select>
-          <button type="button" class="quick-btn" id="qTransit3" data-quick="transit3" title="Подставить город транзита"><span class="qb-cap">Транзит 3</span><span class="qb-val">Хуньчунь</span></button>
+          <button type="button" class="quick-btn" id="qTransit3" data-quick="transit3" title="Подставить город транзита"><span class="qb-val">Хуньчунь</span></button>
+          <button type="button" class="transit-remove" data-remove-transit="3" aria-label="Убрать город 3" title="Убрать город">×</button>
         </div>
       </div>
+    <button type="button" class="transit-add" id="addTransit" aria-label="Добавить город" title="Добавить город">+</button>
     </div>
-    <p class="hint">До трёх дополнительных городов, если нужны.</p>
-    <div class="row-between">
-      <span class="hint">Город назначения: <b id="destPreview">—</b>. Допустимы латиница, цифры, пробелы и иероглифы (кириллица не пройдёт). Лимит NIA — 100 байт.</span>
-      <span class="counter" id="addrBytes">0 / 100</span>
     </div>
-    <div class="grid grid-2 top-gap">
+    <div class="stay-group">
+      <h3>Условия поездки</h3>
+    <span id="destPreview" hidden>—</span>
+    <div class="grid grid-2">
       <label class="field req">
         <span>Приглашающая сторона / принимающее лицо</span>
         <select id="hasInviter">
@@ -165,7 +160,7 @@
         </select>
       </label>
     </div>
-    <p class="hint">Маршрут выезда пока не подтверждён.</p>
+    </div>
   </section>
 
   <section class="card" id="secTravelers">
@@ -173,7 +168,6 @@
       <span class="num">3</span>
       <h2>Путешественники</h2>
     </div>
-    <p class="hint">Введите данные как в загранпаспорте или загрузите фото страницы.</p>
     <div id="travelers"></div>
     <div class="add-row">
       <button type="button" class="btn btn-ghost" id="addTravelerBtn">+ Добавить путешественника</button>
@@ -296,11 +290,11 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="regions.js?v=20261228-5"></script>
-<script src="qrgen.js?v=20261228-5"></script>
-<script src="nia-crypto.js?v=20261228-5"></script>
-<script src="nia-api.js?v=20261228-5"></script>
-<script src="passport.js?v=20261228-5"></script>
-<script src="app.js?v=20261228-5"></script>
+<script src="regions.js?v=20261228-22"></script>
+<script src="qrgen.js?v=20261228-22"></script>
+<script src="nia-crypto.js?v=20261228-22"></script>
+<script src="nia-api.js?v=20261228-22"></script>
+<script src="passport.js?v=20261228-22"></script>
+<script src="app.js?v=20261228-22"></script>
 </body>
 </html>
