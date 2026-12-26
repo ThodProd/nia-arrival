@@ -1303,14 +1303,30 @@
     cfg.travelers.forEach(function (_, i) { refreshTravelerState(i); });
   }
 
+  function highlightEmptyRequiredFields() {
+    document.querySelectorAll('.field.req').forEach(function (field) {
+      var input = field.querySelector('input:not([type="hidden"]), select, textarea');
+      field.classList.toggle('is-empty-required', !!input && !String(input.value || '').trim());
+    });
+    document.querySelectorAll('.traveler').forEach(function (el) {
+      var traveler = cfg.travelers[Number(el.getAttribute('data-index'))];
+      if (!traveler) return;
+      var photo = el.querySelector('.photo-frame');
+      var signature = el.querySelector('.sig-wrap');
+      var agreement = el.querySelector('.check');
+      if (photo) photo.classList.toggle('is-empty-required', !traveler.photo);
+      if (signature) signature.classList.toggle('is-empty-required', !traveler.signature.png);
+      if (agreement) agreement.classList.toggle('is-empty-required', !traveler.signature.agreed);
+    });
+  }
+
   function renderChecklist() {
+    highlightEmptyRequiredFields();
     var host = $('checklist');
     if (!host) return;
     var v = validateAll(cfg);
     var count = v.global.length + v.byTraveler.reduce(function (a, x) { return a + x.length; }, 0);
-    var html = '<div class="checklist-summary ' + (v.allOk ? 'ok' : 'bad') + '">' +
-      (v.allOk ? '✓ Всё готово — можно отправлять' + (cfg.mode === 'live' ? '' : ' (тренировка: без отправки)') : 'Найдено проблем: ' + count + ' — исправьте до поездки') +
-      '</div>';
+    var html = v.allOk ? '<div class="checklist-summary ok">✓ Всё готово</div>' : '';
     html += '<div class="check-item ' + (v.global.length ? 'bad' : 'ok') + '"><span class="mark">' + (v.global.length ? '!' : '✓') + '</span><div><b>Въезд и пребывание</b>' +
       (v.global.length ? '<ul>' + v.global.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ' — дата, КПП, адрес и лимиты в порядке') +
       '</div></div>';
@@ -2362,7 +2378,7 @@
       '<div class="send-sub"><span class="send-badge">В NIA ничего не отправлено</span> Путешественников: ' + card.travelers.length +
       ' · контрольных проверок пройдено: ' + (totalCount - failedCount) + ' из ' + totalCount + '</div></div></div>' +
       '<p class="send-msg">' + (okAll
-        ? 'Данные заполнены верно, итоговый запрос к NIA сформирован правильно. В боевом режиме (при выключенном тестовом режиме) кнопка отправит карту и покажет QR-код.'
+        ? 'Анкета готова к отправке. Отключите тестовый режим, чтобы получить QR-код.'
         : 'Не все проверки прошли — смотрите красные пункты ниже. В NIA ничего не отправлялось.') + '</p>';
     var labelsT = (window.NiaApi && window.NiaApi.TRANSPORT_LABELS) || {};
     var labelsP = (window.NiaApi && window.NiaApi.PURPOSE_LABELS) || {};
@@ -2387,14 +2403,6 @@
         var v = (r[1] == null || r[1] === '') ? '—' : r[1];
         return '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(v) + '</dd></div>';
       }).join('') + '</dl>';
-      if (x.checks && x.checks.length) {
-        var pass = x.checks.filter(function (c) { return c.ok; }).length;
-        html += '<details class="dry-checks-box" open><summary>Контрольные проверки: ' + pass + ' из ' + x.checks.length +
-          (pass === x.checks.length ? ' — все зелёные' : ' — есть ошибки') + '</summary><ul class="dry-checks">' +
-          x.checks.map(function (c) {
-            return '<li class="' + (c.ok ? 'ok' : 'bad') + '"><span class="m">' + (c.ok ? '✓' : '✕') + '</span><span>' + esc(c.label) + '</span></li>';
-          }).join('') + '</ul></details>';
-      }
       html += '</div>';
     });
     return html + '</div>';
@@ -2552,27 +2560,20 @@
     cfg.travelers.forEach(function (t) { if (sentRecordFor(travelerKey(t))) histCount++; });
     if (!live) {
       btn.hidden = false;
-      btn.disabled = directBusy || !v.allOk;
+      btn.disabled = directBusy;
+      btn.setAttribute('aria-disabled', String(directBusy || !v.allOk));
+      btn.classList.toggle('is-unavailable', !v.allOk);
       btn.textContent = 'Проверить без отправки';
-      note.textContent = v.allOk
-        ? 'Тренировка: запрос в NIA не отправится, QR-кода не будет — только сводка и контрольные проверки.'
-        : 'Кнопка станет активной, когда все проверки выше станут зелёными.';
+      note.textContent = '';
     } else {
       var showBtn = !activeLive && unsent >= 0;
       btn.hidden = !showBtn;
-      btn.disabled = directBusy || !v.allOk;
+      btn.disabled = directBusy;
+      btn.setAttribute('aria-disabled', String(directBusy || !v.allOk));
+      btn.classList.toggle('is-unavailable', !v.allOk);
       btn.textContent = 'Отправить в NIA и получить QR-код';
       if (showBtn) {
-        if (!v.allOk) {
-          var n = v.global.length + v.byTraveler.reduce(function (a, x) { return a + x.length; }, 0);
-          note.textContent = 'Кнопка станет активной, когда все проверки выше станут зелёными (осталось проблем: ' + n + ').';
-        } else {
-          var t = cfg.travelers[unsent];
-          var who = (t.label || ('Путешественник ' + (unsent + 1))) + ' — ' + t.surname + ' ' + t.given;
-          note.textContent = histCount > 0
-            ? 'Следующий на отправку: ' + who + '. Уже отправленные — в «Ранее отправлено».'
-            : 'Одно нажатие: шифруем, отправляем в NIA и показываем QR-код. Будет отправлен: ' + who + '. Нажимайте в день поездки, когда готовы отправить карту.';
-        }
+        note.textContent = '';
       } else if (activeLive) {
         note.textContent = directBusy
           ? 'Идёт отправка в NIA — не закрывайте страницу…'
@@ -2649,9 +2650,22 @@
     var v = validateAll(cfg);
     if (!v.allOk) {
       renderChecklist();
-      toast('Сначала исправьте проблемы в данных — список проверок в разделе 4.', 'err');
+      var emptyFields = Array.from(document.querySelectorAll('.is-empty-required'));
+      emptyFields.forEach(function (el) { el.classList.remove('is-empty-required'); });
+      void document.body.offsetWidth;
+      emptyFields.forEach(function (el) { el.classList.add('is-empty-required'); });
       var cl = $('checklist');
-      if (cl && cl.scrollIntoView) cl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (cl) {
+        cl.classList.remove('needs-attention');
+        void cl.offsetWidth;
+        cl.classList.add('needs-attention');
+        var first = Array.from(document.querySelectorAll('.is-empty-required')).find(function (el) {
+          return el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
+        }) || cl.querySelector('.check-item.bad') || cl;
+        var control = first.querySelector('.ss-toggle, input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])');
+        first.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
+        if (control) control.focus({ preventScroll: true });
+      }
       return;
     }
     if (cfg.mode !== 'live') { runDryCheck(); return; }
