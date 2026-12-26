@@ -1326,7 +1326,7 @@
     if (!host) return;
     var v = validateAll(cfg);
     var count = v.global.length + v.byTraveler.reduce(function (a, x) { return a + x.length; }, 0);
-    var html = v.allOk ? '<div class="checklist-summary ok">✓ Всё готово</div>' : '';
+    var html = '';
     html += '<div class="check-item ' + (v.global.length ? 'bad' : 'ok') + '"><span class="mark">' + (v.global.length ? '!' : '✓') + '</span><div><b>Въезд и пребывание</b>' +
       (v.global.length ? '<ul>' + v.global.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ' — дата, КПП, адрес и лимиты в порядке') +
       '</div></div>';
@@ -2368,18 +2368,14 @@
     var okAll = card.travelers.every(function (x) {
       return !(x.errors && x.errors.length) && (x.checks || []).every(function (c) { return c.ok; });
     });
-    var totalCount = 0, failedCount = 0;
-    card.travelers.forEach(function (x) {
-      (x.checks || []).forEach(function (c) { totalCount++; if (!c.ok) failedCount++; });
-    });
     var html = '<div class="send-card is-dry" data-card-key="dry">' +
       '<div class="send-card-head"><span class="send-mark ' + (okAll ? 'ok' : 'err') + '" aria-hidden="true">' + (okAll ? '✓' : '!') + '</span>' +
-      '<div class="send-head-text"><b>Проверка без отправки — ' + (okAll ? 'всё готово' : 'есть проблемы') + '</b>' +
+      '<div class="send-head-text"><b>Проверка без отправки</b>' +
       '<div class="send-sub"><span class="send-badge">В NIA ничего не отправлено</span> Путешественников: ' + card.travelers.length +
-      ' · контрольных проверок пройдено: ' + (totalCount - failedCount) + ' из ' + totalCount + '</div></div></div>' +
+      '</div></div></div>' +
       '<p class="send-msg">' + (okAll
         ? 'Анкета готова к отправке. Отключите тестовый режим, чтобы получить QR-код.'
-        : 'Не все проверки прошли — смотрите красные пункты ниже. В NIA ничего не отправлялось.') + '</p>';
+        : 'Не все проверки прошли. Исправьте ошибки в анкете.') + '</p>';
     var labelsT = (window.NiaApi && window.NiaApi.TRANSPORT_LABELS) || {};
     var labelsP = (window.NiaApi && window.NiaApi.PURPOSE_LABELS) || {};
     card.travelers.forEach(function (x) {
