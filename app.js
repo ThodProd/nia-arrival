@@ -2401,7 +2401,7 @@
       }).join('') + '</dl>';
       html += '</div>';
     });
-    return html + '</div>';
+    return html + '<div class="mode-shortcut"><button type="button" class="btn btn-primary" data-go-to-mode>Отключить тестовый режим</button></div></div>';
   }
 
   function renderSendCard(card) {
@@ -2931,6 +2931,16 @@
       applyQuick(btn.getAttribute('data-quick'));
     });
     $('modeDry').addEventListener('change', onModeChange);
+    $('directBox').addEventListener('click', function (ev) {
+      if (!ev.target.closest('[data-go-to-mode]')) return;
+      var toggle = $('modeDry');
+      var label = toggle.closest('.mode-switch');
+      label.classList.remove('mode-attention');
+      void label.offsetWidth;
+      label.classList.add('mode-attention');
+      toggle.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    });
     $('sendBtn').addEventListener('click', onSendClick);
     $('directBox').addEventListener('click', onDirectClick);
 

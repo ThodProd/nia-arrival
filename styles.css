@@ -777,3 +777,14 @@ body.modal-open { overflow: hidden; }
   .photo-frame.is-empty-required, .sig-wrap.is-empty-required, .check.is-empty-required,
   .checklist.needs-attention .check-item.bad { animation-duration: 1.5s; }
 }
+
+.mode-shortcut { display: flex; justify-content: center; margin-top: 20px; }
+.mode-shortcut[hidden] { display: none; }
+.mode-switch.mode-attention { animation: mode-attention 3s ease-out; border-radius: 12px; }
+@keyframes mode-attention {
+  0%, 45% { box-shadow: 0 0 0 4px #fbbf24; background-color: #92400e; }
+  100% { box-shadow: 0 0 0 0 transparent; background-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mode-switch.mode-attention { animation-duration: 1.5s; }
+}
