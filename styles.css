@@ -798,3 +798,12 @@ body.modal-open { overflow: hidden; }
   .traveler-head .badge { grid-column: 2; justify-self: start; }
   .traveler-remove { right: 8px; width: 30px; height: 30px; }
 }
+
+@media (max-width: 720px) {
+  .traveler-head { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 4px; padding: 10px 10px 10px 12px; }
+  .traveler-head .t-title { display: contents; }
+  .traveler-head .t-num { display: none; }
+  .traveler-head .t-label { grid-column: 1; grid-row: 1; width: 100% !important; min-width: 0; font-size: 15px !important; }
+  .traveler-head .badge { grid-column: 1; grid-row: 2; justify-self: start; }
+  .traveler-head .traveler-remove { position: static; transform: none; grid-column: 2; grid-row: 1; width: 32px; height: 32px; }
+}
