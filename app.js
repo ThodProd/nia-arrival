@@ -323,7 +323,7 @@
         transit: [entryCityByCode('222400') || ENTRY_CITY].map(function (c) { return { code: c.code, name: c.name, ru: c.ru, en: c.en }; }),
         addrDetail: '', hasInviter: '0', exitDefined: '0'
       },
-      travelers: [blankTraveler('Путешественник 1'), blankTraveler('Путешественник 2')]
+      travelers: [blankTraveler('Путешественник 1')]
     };
   }
 
@@ -374,6 +374,27 @@
     return out.slice(0, 3);
   }
 
+  function rePending(value) {
+    var pending = {};
+    ['entryCity', 'entryPort', 'stayProvince', 'stayCity'].forEach(function (id) {
+      if (value && value[id] === true) pending[id] = true;
+    });
+    return pending;
+  }
+
+  function showPendingSelect(id) {
+    if (!cfg.manualPending || !cfg.manualPending[id]) return;
+    var sel = $(id);
+    if (!sel) return;
+    if (!sel.querySelector('option[value=""]')) sel.insertAdjacentHTML('afterbegin', '<option value="">— выберите —</option>');
+    sel.value = '';
+    syncSearchSelect(id);
+  }
+
+  function resolvePendingSelect(id) {
+    if (cfg.manualPending) delete cfg.manualPending[id];
+  }
+
   function normalizeConfig(raw) {
     var def = defaultConfig();
     raw = (raw && typeof raw === 'object') ? raw : {};
@@ -381,6 +402,7 @@
     var rs = (raw.stay && typeof raw.stay === 'object') ? raw.stay : {};
     // Start each session in test mode. Sending requires an explicit switch.
     var c = { version: 2, mode: 'dry' };
+    c.manualPending = rePending(raw.manualPending);
 
     var ec = entryCityByCode(re.cityCode) || ENTRY_CITY;
     c.entry = {
@@ -475,12 +497,12 @@
     if (!isValidDate(c.entry.date)) g.push('Укажите дату въезда');
     if (!PURPOSES.some(function (p) { return p.value === c.entry.purpose; })) g.push('Выберите цель въезда');
     if (!TRANSPORTS.some(function (p) { return p.value === c.entry.transport; })) g.push('Выберите способ въезда');
-    if (!entryCityByCode(c.entry.cityCode)) g.push('Выберите регион въезда');
-    if (!portKnown(c.entry.port && c.entry.port.value)) g.push('Выберите КПП въезда');
+    if (c.manualPending && c.manualPending.entryCity || !entryCityByCode(c.entry.cityCode)) g.push('Выберите регион въезда');
+    if (c.manualPending && c.manualPending.entryPort || !portKnown(c.entry.port && c.entry.port.value)) g.push('Выберите КПП въезда');
     else if (!portsForEntry(c.entry.cityCode, c.entry.transport).some(function (p) { return p.value === c.entry.port.value; })) {
       g.push('КПП въезда не подходит к выбранному региону или способу въезда — выберите КПП из списка');
     }
-    if (!c.stay || !c.stay.addrCode || !c.stay.addrName || !c.stay.destCode || !c.stay.destName) g.push('Выберите адрес пребывания');
+    if (c.manualPending && (c.manualPending.stayProvince || c.manualPending.stayCity) || !c.stay || !c.stay.addrCode || !c.stay.addrName || !c.stay.destCode || !c.stay.destName) g.push('Выберите адрес пребывания');
     var tr = (c.stay && Array.isArray(c.stay.transit)) ? c.stay.transit : [];
     if (tr.length > 3) g.push('Городов транзита может быть не больше 3');
     tr.forEach(function (x) {
@@ -838,6 +860,7 @@
       return '<option value="' + esc(p.value) + '">' + esc(p.text + ' (' + p.ru + ' · ' + p.enText + ') · код ' + p.value) + '</option>';
     }).join('');
     $('entryPort').value = keep ? keep.value : '';
+    showPendingSelect('entryPort');
     syncSearchSelect('entryPort');
   }
 
@@ -865,6 +888,7 @@
         cfg.entry.cityRu = fallback.ru; cfg.entry.cityEn = fallback.en;
       }
     }
+    showPendingSelect('entryCity');
     syncSearchSelect('entryCity');
   }
 
@@ -899,6 +923,7 @@
         cfg.stay.cityCode = '';
       }
     }
+    showPendingSelect('stayProvince');
     syncSearchSelect('stayProvince');
   }
 
@@ -910,6 +935,7 @@
       return '<option value="' + esc(c.code) + '">' + esc(placeLabel(c)) + '</option>';
     }).join('');
     $('stayCity').value = cfg.stay.cityCode;
+    showPendingSelect('stayCity');
     syncSearchSelect('stayCity');
   }
 
@@ -981,7 +1007,7 @@
             '<input type="text" class="t-label" data-f="label" value="' + esc(t.label) + '" maxlength="40" aria-label="Имя путешественника">' +
             '<span class="badge" data-role="badge"></span>' +
           '</div>' +
-          (cfg.travelers.length > 1 ? '<button type="button" class="btn-icon" data-act="removeTraveler" title="Удалить путешественника">Удалить</button>' : '') +
+          (cfg.travelers.length > 1 ? '<button type="button" class="btn-icon traveler-remove" data-act="removeTraveler" title="Удалить путешественника" aria-label="Удалить путешественника">×</button>' : '') +
         '</div>' +
         '<div class="traveler-body">' +
           '<div class="photo-col">' +
@@ -2122,6 +2148,7 @@
   // keepManualRoute=true is used by the entry quick buttons while «Другое» is active: they fill
   // the entry fields but do not lock the lists to a preset route.
   function applyEntryPreset(preset, keepManualRoute) {
+    cfg.manualPending = {};
     if (!preset) return null;
     fillEntryFromPreset(preset);
     var stayChange = null;
@@ -2144,7 +2171,9 @@
   function applyRoute(id) {
     if (id === 'other') {
       cfg.entry.route = 'other';
-      // Unlock every list: show all regions, provinces and cities again while keeping the values.
+      cfg.manualPending = { entryCity: true, entryPort: true, stayProvince: true, stayCity: true };
+      cfg.stay.transit = [];
+      // Unlock lists and require a fresh selection.
       renderEntryCities();
       renderEntryPorts();
       renderStayProvinces();
@@ -2954,12 +2983,14 @@
       scheduleSave();
     });
     $('entryCity').addEventListener('change', function () {
+      resolvePendingSelect('entryCity');
       setEntryCity(this.value);
       syncRouteFromEntry();
       refreshLight();
       scheduleSave();
     });
     $('entryPort').addEventListener('change', function () {
+      resolvePendingSelect('entryPort');
       var p = portKnown(this.value);
       if (p) cfg.entry.port = { value: p.value, text: p.text, ru: p.ru || '', enText: p.enText };
       syncRouteFromEntry();
@@ -2968,6 +2999,7 @@
     });
 
     $('stayProvince').addEventListener('change', function () {
+      resolvePendingSelect('stayProvince');
       cfg.stay.provinceCode = this.value;
       cfg.stay.cityCode = '';
       syncStay(cfg);
@@ -2978,6 +3010,7 @@
       scheduleSave();
     });
     $('stayCity').addEventListener('change', function () {
+      resolvePendingSelect('stayCity');
       cfg.stay.cityCode = this.value;
       syncStay(cfg);
       updateStayPreview();

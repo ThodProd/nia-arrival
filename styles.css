@@ -788,3 +788,13 @@ body.modal-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .mode-switch.mode-attention { animation-duration: 1.5s; }
 }
+
+.traveler-head { position: relative; padding-right: 48px; }
+.traveler-remove { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; padding: 0; min-height: 0; display: grid; place-items: center; font-size: 19px; line-height: 1; border: 0; background: transparent; }
+@media (max-width: 720px) {
+  .traveler-head { padding: 9px 43px 9px 10px; }
+  .traveler-head .t-title { display: grid; grid-template-columns: 25px minmax(0, 1fr); align-items: center; gap: 3px 6px; flex: 1; min-width: 0; }
+  .traveler-head .t-label { width: 100% !important; min-width: 0; padding: 4px 2px !important; font-size: clamp(12px, 3.6vw, 15px) !important; }
+  .traveler-head .badge { grid-column: 2; justify-self: start; }
+  .traveler-remove { right: 8px; width: 30px; height: 30px; }
+}
