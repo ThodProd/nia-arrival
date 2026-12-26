@@ -95,7 +95,7 @@
   ];
 
   var REGIONS = window.NIA_REGIONS || { provinces: [], ports: [] };
-  var LIVE_CONFIRM = 'Выключить тренировку?\n\nКнопка «Отправить в NIA и получить QR-код» (и запасная кнопка на сайте NIA) снова будет РЕАЛЬНО отправлять карту в NIA и показывать QR-код.\n\nНажимайте её только в день поездки, когда готовы отправить карту.';
+  var LIVE_CONFIRM = 'Выключить тренировку?\n\nКнопка «Отправить в NIA и получить QR-код» снова будет РЕАЛЬНО отправлять карту в NIA и показывать QR-код.\n\nНажимайте её только в день поездки, когда готовы отправить карту.';
 
   var cfg = null;
   var saveTimer = null;
@@ -189,7 +189,9 @@
     if (!o) return '';
     var ru = o.ru || '';
     // NIA lists Yanbian prefecture instead of Hunchun city; show Hunchun first in Russian so it is clear.
-    if (String(o.code) === '222400' && ru && ru.indexOf('Хуньчунь') !== 0) ru = 'Хуньчунь / ' + ru;
+    var preset = cfg && cfg.entry && routeById(cfg.entry.route);
+    var familiar = preset && preset.stayCity === String(o.code) ? preset.stayLabel : (String(o.code) === '222400' ? 'Хуньчунь' : '');
+    if (familiar && ru && ru.indexOf(familiar) !== 0) ru = familiar + ' / ' + ru;
     var extra = [];
     if (ru) extra.push(ru);
     if (o.en && o.en !== ru) extra.push(o.en);
@@ -230,7 +232,12 @@
     return (c && (c.ru || c.name)) || fallback || code;
   }
   function routeEntryShort(p) { return p ? niaCityShort(p.entryCity, p.stayLabel) : ''; }
-  function routeStayShort(p) { return p ? niaCityShort(p.stayCity, p.stayLabel) : ''; }
+  function routeStayShort(p) {
+    if (!p) return '';
+    var city = entryCityByCode(p.stayCity);
+    var official = city && city.ru;
+    return official && official !== p.stayLabel ? p.stayLabel + ' / ' + (p.stayCity === '222400' ? 'Яньбянь' : official) : p.stayLabel;
+  }
   function routeRegionDiffers(p) { return !!p && routeEntryShort(p) !== p.stayLabel; }
   function routeRegionExplain(p) {
     if (!routeRegionDiffers(p)) return '';
@@ -296,7 +303,7 @@
     var port = portKnown('438') || REGIONS.ports[0] || { value: '438', text: '珲春', ru: 'Хуньчунь', enText: 'Hunchun' };
     return {
       version: 2,
-      mode: 'live',
+      mode: 'dry',
       entry: {
         date: '', purpose: '3', transport: '4', route: DEFAULT_SUGGESTION_ID,
         cityCode: ENTRY_CITY.code, cityName: ENTRY_CITY.name, cityRu: ENTRY_CITY.ru, cityEn: ENTRY_CITY.en,
@@ -368,10 +375,8 @@
     raw = (raw && typeof raw === 'object') ? raw : {};
     var re = (raw.entry && typeof raw.entry === 'object') ? raw.entry : {};
     var rs = (raw.stay && typeof raw.stay === 'object') ? raw.stay : {};
-    // v2: live submission is the default. Configs saved by v1 (where dry-run was the default)
-    // are migrated to live so the button on the NIA page immediately gives a QR code.
-    var rawVer = Number(raw.version) || 1;
-    var c = { version: 2, mode: (rawVer >= 2 && raw.mode === 'dry') ? 'dry' : 'live' };
+    // Start each session in test mode. Sending requires an explicit switch.
+    var c = { version: 2, mode: 'dry' };
 
     var ec = entryCityByCode(re.cityCode) || ENTRY_CITY;
     c.entry = {
@@ -808,13 +813,15 @@
     if (dryEl) dryEl.checked = cfg.mode !== 'live';
     var note = $('modeNote');
     if (!note) return;
-    if (cfg.mode === 'live') {
-      note.className = 'note note-live';
-      note.innerHTML = '<b>Отправка включена.</b> Кнопка «Отправить в NIA и получить QR-код» выше сразу отправит карту в NIA и покажет QR-код. Для проверки без отправки поставьте галочку в этом блоке.';
-    } else {
-      note.className = 'note';
-      note.innerHTML = '<b>Сейчас тренировка: запрос в NIA не отправляется.</b> Кнопка в разделе 4 покажет сводку и контрольные проверки — QR-кода не будет. В NIA ничего не уйдёт.';
-    }
+    var live = cfg.mode === 'live';
+    note.className = 'mode-banner ' + (live ? 'mode-banner-live' : 'mode-banner-test');
+    $('modeTitle').textContent = live ? 'Режим отправки' : 'Тестовый режим';
+    $('modeDescription').textContent = live
+      ? 'Кнопка в разделе 4 отправит карту в NIA и покажет QR-код.'
+      : 'Можно проверить анкету без отправки. Данные в NIA не передаются.';
+    $('modeStep').textContent = live
+      ? 'В день поездки отправьте карту и сохраните QR-код.'
+      : 'В разделе 4 проверьте анкету. Для отправки выключите тестовый режим сверху.';
   }
 
   // The port dropdown mirrors NIA: only checkpoints of the selected entry region for the selected
@@ -1314,7 +1321,7 @@
     function routeBtn(p) {
       var active = cfg.entry.route === p.id;
       return '<button type="button" class="route-btn' + (active ? ' active' : '') + '" data-route="' + esc(p.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
-        '<span class="route-from">' + esc(p.from) + '</span><span class="route-arrow" aria-hidden="true">→</span><span class="route-to">' + esc(p.to) + '</span></button>';
+        '<span class="route-from">' + esc(p.from) + '</span><span class="route-arrow" aria-hidden="true">→</span><span class="route-to">' + esc(routeStayShort(p)) + '</span></button>';
     }
     var html = groups.map(function (g) {
       return '<div class="route-group"><div class="route-group-title">' + esc(g.name) + '</div><div class="route-btns">' +
@@ -1328,44 +1335,10 @@
     var note = $('routeNote');
     if (!note) return;
     // Hint is a column of "field: value" rows so it is obvious what each button inserts.
-    function facts(rows) {
-      return '<div class="route-facts">' + rows.map(function (r) {
-        return '<div class="route-fact"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>';
-      }).join('') + '</div>';
-    }
     var preset = routeById(cfg.entry.route);
-    if (!preset) {
-      note.innerHTML = '<div class="route-note-head"><b>Другое — ручной выбор</b></div>' +
-        facts([
-          ['Регион въезда', 'выберите сами в разделе 1'],
-          ['КПП въезда', 'выберите сами в разделе 1'],
-          ['Способ въезда', 'выберите сами в разделе 1']
-        ]) +
-        '<div class="route-note-sub">Кнопки-подсказки скрыты — заполняйте поля вручную. Все списки ниже показывают все регионы, провинции и города; транзит — все города. Поиск в списках: рус / англ / 中文.</div>';
-      return;
-    }
-    var ec = entryCityByCode(preset.entryCity) || ENTRY_CITY;
-    var port = portKnown(preset.port);
-    var portText = port ? port.text + ' (' + port.ru + ' · ' + port.enText + ') · код ' + port.value : preset.port;
-    var prov = provinceByCode(preset.stayProvince);
-    var provText = prov ? placeLabel(prov) + ' · код ' + prov.code : preset.provLabel;
-    var ecRu = ec.ru || ec.name;
-    var regionDiffers = routeRegionDiffers(preset);
-    note.innerHTML = '<div class="route-note-head"><b>' + esc(routeLabel(preset)) + '</b></div>' +
-      facts([
-        ['Регион въезда', placeLabel(ec) + ' · код ' + ec.code + (regionDiffers ? ' — сюда входит ' + preset.stayLabel : '')],
-        ['КПП въезда', portText],
-        ['Способ въезда', transportLabel(preset.transport)]
-      ]) +
-      (regionDiffers ? '<div class="route-note-explain"><b>Почему регион «' + esc(routeEntryShort(preset)) + '»?</b> ' + esc(routeRegionExplain(preset)) + '</div>' : '') +
-      '<div class="route-note-sub">Списки ниже: регион въезда — только ' + esc(ecRu) +
-      (regionDiffers ? ' (в него входит ' + esc(preset.stayLabel) + ')' : '') + '; провинция — только «' + esc(preset.provLabel) +
-      '» (и её города); транзит — все города. Любые регионы — через «Другое». Поиск в списках: рус / англ / 中文. Кнопки-подсказки:</div>' +
-      facts([
-        ['Провинция', provText],
-        ['Город назначения', preset.hint],
-        ['Транзит', preset.hint]
-      ]);
+    note.textContent = preset
+      ? 'Выбран маршрут ' + routeLabel(preset) + '. Регион и КПП подставлены автоматически.'
+      : 'Выберите регион и КПП вручную.';
   }
 
   function activeSuggestion() {
@@ -2365,7 +2338,7 @@
       '<div class="send-sub"><span class="send-badge">В NIA ничего не отправлено</span> Путешественников: ' + card.travelers.length +
       ' · контрольных проверок пройдено: ' + (totalCount - failedCount) + ' из ' + totalCount + '</div></div></div>' +
       '<p class="send-msg">' + (okAll
-        ? 'Данные заполнены верно, итоговый запрос к NIA сформирован правильно. В боевом режиме (без галочки «Тренировка») кнопка отправит карту и покажет QR-код.'
+        ? 'Данные заполнены верно, итоговый запрос к NIA сформирован правильно. В боевом режиме (при выключенном тестовом режиме) кнопка отправит карту и покажет QR-код.'
         : 'Не все проверки прошли — смотрите красные пункты ниже. В NIA ничего не отправлялось.') + '</p>';
     var labelsT = (window.NiaApi && window.NiaApi.TRANSPORT_LABELS) || {};
     var labelsP = (window.NiaApi && window.NiaApi.PURPOSE_LABELS) || {};
@@ -2470,7 +2443,7 @@
     var rejected = !!card.rejected;
     var errTitle = rejected ? label + ' — NIA не принял карту' : label + ' — карта не отправлена';
     var errMsg = rejected
-      ? 'NIA отклонил запрос. Исправьте данные в разделах выше и нажмите «Повторить отправку» — или воспользуйтесь запасным способом через сайт NIA.'
+      ? 'NIA отклонил запрос. Исправьте данные в разделах выше и нажмите «Повторить отправку».'
       : 'Отправка не подтвердилась. Проверьте интернет и нажмите «Повторить отправку». Если ошибка была на стороне NIA, сначала загляните в почту или на сайт NIA: возможно, заявка уже создана — тогда повторно отправлять её не нужно.';
     return '<div class="send-card is-err" data-card-key="' + keyAttr + '">' +
       '<div class="send-card-head"><span class="send-mark err" aria-hidden="true">✕</span><div class="send-head-text">' +
@@ -2480,7 +2453,6 @@
       '<div class="qr-actions top-gap">' +
       '<button type="button" class="btn btn-primary" data-direct-act="retrySave" data-key="' + keyAttr + '"' +
       (directBusy || directActionBusy ? ' disabled' : '') + '>Повторить отправку</button>' +
-      '<button type="button" class="btn btn-ghost" data-direct-act="openFallback">Запасной способ через сайт NIA</button>' +
       '</div></div>';
   }
 
@@ -2706,7 +2678,7 @@
       directCards.push({
         mode: 'live', status: 'error', key: key, index: index, label: label, name: name, surname: t.surname,
         idNumber: t.idNumber, email: t.email, entryDate: cfg.entry.date, ywbh: '', param: null,
-        qrDataUrl: '', err: 'Не загружен модуль отправки (nia-api.js). Обновите страницу или используйте запасной способ через сайт NIA.',
+        qrDataUrl: '', err: 'Не загружен модуль отправки (nia-api.js). Обновите страницу и попробуйте снова.',
         rejected: false, uncertain: false
       });
       renderDirect();
@@ -2876,13 +2848,6 @@
       ev.preventDefault();
       var c2 = cardByKey(key);
       if (c2 && c2.param) emailFor(c2);
-    } else if (act === 'openFallback') {
-      ev.preventDefault();
-      var fd = $('fallbackDetails');
-      if (fd) {
-        fd.open = true;
-        if (fd.scrollIntoView) { try { fd.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { fd.scrollIntoView(); } }
-      }
     } else if (act === 'showQr') {
       ev.preventDefault();
       if (directActionBusy) return;
@@ -3041,21 +3006,6 @@
       scheduleSave();
     });
 
-    $('bookmarklet').addEventListener('click', function (ev) {
-      ev.preventDefault();
-      toast('Перетащите кнопку на панель закладок. Или нажмите «Скопировать код закладки».', 'ok');
-    });
-    $('copyBookmarklet').addEventListener('click', function () {
-      var code = buildBookmarklet();
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(code).then(function () {
-          toast('Код закладки скопирован. Создайте закладку в браузере и вставьте код в поле URL.', 'ok');
-        }, function () { window.prompt('Скопируйте код закладки:', code); });
-      } else {
-        window.prompt('Скопируйте код закладки:', code);
-      }
-    });
-
     $('saveBtn').addEventListener('click', function () {
       if (!persist()) return;
       renderChecklist();
@@ -3092,13 +3042,13 @@
           var raw = JSON.parse(String(reader.result));
           if (!raw || typeof raw !== 'object' || !Array.isArray(raw.travelers)) throw new Error('это не файл настроек NIA Arrival');
           cfg = normalizeConfig(raw);
-          cfg.mode = 'live';
+          cfg.mode = 'dry';
           directCards = [];
           historyQr = null;
           syncControls();
           persist(true);
           updateBookmarklet();
-          toast('JSON загружен. Отправка включена: кнопка «Отправить в NIA и получить QR-код» в разделе 4 отправит карту и покажет QR-код. Для проверки без отправки поставьте галочку «Тренировка».', 'ok');
+          toast('JSON загружен. Тестовый режим включён.', 'ok');
         } catch (e) {
           toast('Не удалось загрузить JSON: ' + (e && e.message ? e.message : e), 'err');
         }
